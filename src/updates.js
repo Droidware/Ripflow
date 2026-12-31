@@ -1,4 +1,4 @@
-// Keeps the built .exe up to date with the releases on GitHub.
+// Keeps the built app up to date with the releases on GitHub.
 const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,13 +9,42 @@ const { version } = require('../package.json');
 const { downloadFile, readText } = require('./fetch');
 const { findChecksum } = require('./tools');
 
+const run = promisify(execFile);
+
 const RELEASES = 'https://github.com/Droidware/Ripflow/releases/download';
 const LATEST = 'https://api.github.com/repos/Droidware/Ripflow/releases/latest';
-const SUPPORTED = isSea() && process.platform === 'win32' && process.arch === 'x64';
 
+// What gets replaced: the .exe, or the whole .app on a Mac.
+const MAC = process.platform === 'darwin';
 const EXE = process.execPath;
-const OLD = `${EXE}.old`;
-const NEW = path.join(path.dirname(EXE), 'Ripflow.update.exe');
+const APP = MAC ? path.resolve(EXE, '../../..') : EXE;
+const ASSET = MAC ? 'Ripflow-mac.zip' : 'Ripflow.exe';
+const OLD = MAC ? path.join(path.dirname(APP), '.Ripflow.old.app') : `${EXE}.old`;
+const NEW = path.join(path.dirname(APP), MAC ? '.Ripflow.update' : 'Ripflow.update.exe');
+
+// macOS runs a new app from a hidden, read-only place until it's moved to another folder.
+const SUPPORTED = isSea() && (MAC
+    ? process.arch === 'arm64' && APP.endsWith('.app') && !APP.includes('/AppTranslocation/')
+    : process.platform === 'win32' && process.arch === 'x64');
+
+const remove = (target) => fs.rmSync(target, { recursive: true, force: true });
+
+// Downloads a version next to this one. Resolves to what has to take its place, and the program in it.
+async function download(tag) {
+    const checksum = findChecksum(await readText(`${RELEASES}/${tag}/${ASSET}.sha256`), ASSET);
+    const url = `${RELEASES}/${tag}/${ASSET}`;
+    if (!MAC) {
+        await downloadFile(url, NEW, { checksum });
+        return { app: NEW, exe: NEW };
+    }
+    remove(NEW);
+    fs.mkdirSync(NEW);
+    const zip = path.join(NEW, ASSET);
+    await downloadFile(url, zip, { checksum });
+    await run('/usr/bin/ditto', ['-x', '-k', zip, NEW]);
+    const app = path.join(NEW, 'Ripflow.app');
+    return { app, exe: path.join(app, 'Contents/MacOS/Ripflow') };
+}
 
 // Whether version a is newer than b. Anything that isn't a plain version never is.
 function isNewer(a, b) {
@@ -33,22 +62,21 @@ async function installUpdate() {
     if (!isNewer(tag, version)) return null;
 
     try {
-        const checksum = findChecksum(await readText(`${RELEASES}/${tag}/Ripflow.exe.sha256`), 'Ripflow.exe');
-        await downloadFile(`${RELEASES}/${tag}/Ripflow.exe`, NEW, { checksum });
-        const { stdout } = await promisify(execFile)(NEW, ['--check'], { timeout: 30_000, windowsHide: true });
+        const { app, exe } = await download(tag);
+        const { stdout } = await run(exe, ['--check'], { timeout: 30_000, windowsHide: true });
         if (stdout.trim() !== `ripflow ${tag.slice(1)} ok`) throw new Error('The new version does not start');
 
         // Windows can't overwrite a running program, but it can rename it.
-        fs.rmSync(OLD, { force: true });
-        fs.renameSync(EXE, OLD);
+        remove(OLD);
+        fs.renameSync(APP, OLD);
         try {
-            fs.renameSync(NEW, EXE);
+            fs.renameSync(app, APP);
         } catch (error) {
-            fs.renameSync(OLD, EXE);
+            fs.renameSync(OLD, APP);
             throw error;
         }
     } finally {
-        fs.rmSync(NEW, { force: true });
+        remove(NEW);
     }
     return tag.slice(1);
 }
@@ -57,7 +85,7 @@ async function installUpdate() {
 function removeOld(tries = 5) {
     if (!SUPPORTED) return;
     try {
-        fs.rmSync(OLD, { force: true });
+        remove(OLD);
     } catch {
         if (tries > 1) setTimeout(() => removeOld(tries - 1), 3000).unref();
     }

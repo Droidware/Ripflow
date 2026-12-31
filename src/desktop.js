@@ -1,5 +1,6 @@
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 function launch(command, args, options) {
@@ -7,6 +8,9 @@ function launch(command, args, options) {
     child.on('error', () => {});
     child.unref();
 }
+
+// Browsers that can show a page in a window of its own, without tabs and an address bar.
+const MAC_BROWSERS = ['Google Chrome', 'Microsoft Edge', 'Brave Browser'];
 
 // Opens the UI in a window of its own using Edge or Chrome, or else in the default browser.
 function openWindow(url) {
@@ -18,8 +22,13 @@ function openWindow(url) {
         ]).find((file) => fs.existsSync(file));
         if (browser) launch(browser, [`--app=${url}`, '--window-size=1120,820']);
         else launch('explorer.exe', [url]);
+    } else if (process.platform === 'darwin') {
+        const browser = ['/Applications', path.join(os.homedir(), 'Applications')]
+            .flatMap((dir) => MAC_BROWSERS.map((name) => path.join(dir, `${name}.app`)))
+            .find((app) => fs.existsSync(app));
+        launch('open', browser ? ['-na', browser, '--args', `--app=${url}`, '--window-size=1120,820'] : [url]);
     } else {
-        launch(process.platform === 'darwin' ? 'open' : 'xdg-open', [url]);
+        launch('xdg-open', [url]);
     }
 }
 

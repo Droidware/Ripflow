@@ -2,11 +2,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { checkTemplate, DEFAULT_NAMES } = require('./names');
-const { BASE, DATA_DIR } = require('./paths');
+const { BASE, DATA_DIR, DOWNLOADS } = require('./paths');
 
 const COVERS_DIR = path.join(DATA_DIR, 'covers');
 const DEFAULTS = {
-    folder: 'Downloads',
+    folder: DOWNLOADS,
     theme: 'system',
     audioFormat: 'mp3',
     lookup: true,
@@ -76,7 +76,7 @@ class Settings {
         }
         if (changes.folder !== undefined) {
             const folder = String(changes.folder).trim();
-            if (!path.isAbsolute(folder)) throw new Error('Enter a full path, like C:\\Users\\You\\Music');
+            if (!path.isAbsolute(folder)) throw new Error(`Enter a full path, like ${process.platform === 'win32' ? 'C:\\Users\\You\\Music' : '/Users/you/Music'}`);
             try {
                 fs.mkdirSync(folder, { recursive: true });
             } catch {

@@ -1,8 +1,11 @@
+const { spawn } = require('node:child_process');
+
 const { version } = require('../package.json');
 const { loadAssets } = require('./assets');
 const { openWindow } = require('./desktop');
 const instance = require('./instance');
 const logger = require('./logger');
+const { MAC_APP } = require('./paths');
 const { startServer } = require('./server');
 
 async function main() {
@@ -12,6 +15,13 @@ async function main() {
     if (process.argv.includes('--check')) {
         loadAssets();
         console.log(`ripflow ${version} ok`);
+        return;
+    }
+
+    // As long as a Mac app runs, opening it again does nothing. So it only starts the actual
+    // Ripflow and ends, and opening it again can bring back the window.
+    if (MAC_APP && !process.env.RIPFLOW_STARTED) {
+        spawn(process.execPath, [], { detached: true, stdio: 'ignore', env: { ...process.env, RIPFLOW_STARTED: '1' } }).unref();
         return;
     }
 

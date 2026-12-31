@@ -97,6 +97,8 @@ for (const button of document.querySelectorAll('[data-view]')) {
 }
 
 // --- Finding a video ---
+if (navigator.platform.startsWith('Mac')) $('paste-keys').textContent = '⌘V';
+
 function updateFind() {
     $('find').disabled = !ready || searching;
     $('find').textContent = searching ? 'Finding…' : 'Find';
@@ -751,13 +753,13 @@ events.onerror = () => {
     else setTimeout(() => { $('offline').hidden = events.readyState === EventSource.OPEN; }, 20_000);
 };
 on('quit', () => close());
-on('state', ({ version, setup, update, tray, updates, jobs }) => {
+on('state', ({ version, setup, update, tray, notify, updates, jobs }) => {
     current ??= version;
     if (version !== current) {
         location.reload();
         return;
     }
-    for (const row of document.querySelectorAll('[data-needs]')) row.hidden = !{ tray, updates }[row.dataset.needs];
+    for (const row of document.querySelectorAll('[data-needs]')) row.hidden = !{ tray, notify, updates }[row.dataset.needs];
     $('version').textContent = `Ripflow ${version}`;
     renderSetup(setup);
     renderJobs(jobs);

@@ -99,7 +99,7 @@ function startServer({ onQuit, port = 0, window = true }) {
 
     // --- Live updates ---
     const topics = {
-        state: () => ({ version, setup, update, tray: tray.ready, updates: updates.SUPPORTED, jobs: jobs.list() }),
+        state: () => ({ version, setup, update, tray: tray.ready, notify: tray.canNotify, updates: updates.SUPPORTED, jobs: jobs.list() }),
         settings: () => settings.all,
         library: () => library.list(),
     };

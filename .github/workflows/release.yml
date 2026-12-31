@@ -13,7 +13,14 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            file: Ripflow.exe
+          - os: macos-latest
+            file: Ripflow-mac.zip
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -24,10 +31,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: node scripts/check-app.js
       - uses: actions/upload-artifact@v7
         with:
-          name: Ripflow
-          path: build/Ripflow.exe
+          name: ${{ matrix.file }}
+          path: build/${{ matrix.file }}
           if-no-files-found: error
 
   release:
@@ -57,16 +65,16 @@ jobs:
       - uses: actions/download-artifact@v8
         if: steps.version.outputs.new
         with:
-          name: Ripflow
           path: release
+          merge-multiple: true
       - name: Publish the release
         if: steps.version.outputs.new
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           cd release
-          sha256sum Ripflow.exe > Ripflow.exe.sha256
-          gh release create "$TAG" Ripflow.exe Ripflow.exe.sha256 \
+          for file in Ripflow.exe Ripflow-mac.zip; do sha256sum "$file" > "$file.sha256"; done
+          gh release create "$TAG" Ripflow* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Ripflow ${TAG#v}" --generate-notes
           echo "Published $TAG" >> "$GITHUB_STEP_SUMMARY"

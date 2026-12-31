@@ -1,5 +1,6 @@
 // The icon next to the clock, and notifications. Node.js can't do either, so on Windows a small
 // PowerShell script does. They talk through its input and output, one line for each message.
+// Macs only get the notifications.
 const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const path = require('node:path');
@@ -76,6 +77,10 @@ class Tray extends EventEmitter {
 
     ready = false;
 
+    get canNotify() {
+        return this.ready || process.platform === 'darwin';
+    }
+
     start() {
         if (!SUPPORTED) return;
         const shell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
@@ -106,6 +111,12 @@ class Tray extends EventEmitter {
     }
 
     notify(title, text) {
+        if (process.platform === 'darwin') {
+            const script = 'on run argv\ndisplay notification (item 2 of argv) with title "Ripflow" subtitle (item 1 of argv)\nend run';
+            // The text of a notification must never be taken for an option.
+            spawn('/usr/bin/osascript', ['-e', script, '--', title, text], { stdio: 'ignore' }).on('error', () => {});
+            return;
+        }
         this.#send({ type: 'notify', title: title.slice(0, 60), text: text.slice(0, 200) });
     }
 

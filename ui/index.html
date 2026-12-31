@@ -58,7 +58,7 @@
                     <button id="find" class="primary" type="submit">Find</button>
                 </div>
                 <p id="link-error" class="error" role="alert"></p>
-                <p id="link-hint">Ctrl+V works anywhere in this window. Playlists and several links at once work too.</p>
+                <p id="link-hint"><span id="paste-keys">Ctrl+V</span> works anywhere in this window. Playlists and several links at once work too.</p>
             </form>
 
             <section id="stage" aria-label="Selected video" data-kind="audio" hidden>
@@ -203,7 +203,7 @@
                 <span>Look up songs<small>Sends the title and artist to Apple Music to find the album, year, genre and cover.</small></span>
                 <input type="checkbox" role="switch" name="lookup">
             </label>
-            <label class="row" data-needs="tray">
+            <label class="row" data-needs="notify">
                 <span>Notifications<small>Tells you when downloads have finished while you use something else.</small></span>
                 <input type="checkbox" role="switch" name="notify">
             </label>
