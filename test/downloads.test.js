@@ -48,6 +48,23 @@ test('asks for the right format', async () => {
     assert.deepStrictEqual(calls.at(-1).slice(-2), ['--', `https://www.youtube.com/watch?v=${ID}`]);
 });
 
+test('asks for parts, subtitles and a speed limit only if they are wanted', async () => {
+    const argsFor = async (options) => {
+        await ytdlp.startDownload(ID, { folder, kind: 'video', ...options }, () => {}).done;
+        return calls.at(-1);
+    };
+    const plain = await argsFor({ speedLimit: 0, section: null, subtitles: null });
+    for (const name of ['--limit-rate', '--download-sections', '--write-subs']) assert.ok(!plain.includes(name));
+
+    const args = await argsFor({ speedLimit: 500, section: { start: 10, end: 20.5 }, subtitles: { language: 'ja', file: true } });
+    assert.strictEqual(valueOf(args, '--limit-rate'), '500K');
+    assert.strictEqual(valueOf(args, '--download-sections'), '*10-20.5');
+    assert.ok(args.includes('--force-keyframes-at-cuts'));
+    assert.strictEqual(valueOf(args, '--sub-langs'), 'ja');
+    // Without this, parts of songs are too long.
+    assert.ok((await argsFor({ kind: 'audio', audioFormat: 'mp3', section: { start: 1, end: 2 } })).includes('--force-keyframes-at-cuts'));
+});
+
 test('reports why a download failed', async () => {
     const { ok, file, error } = await ytdlp.startDownload('broken_____', { kind: 'video', folder }, () => {}).done;
     assert.deepStrictEqual({ ok, file, error }, { ok: false, file: null, error: 'Video unavailable' });
@@ -63,6 +80,21 @@ test('stops a download and removes what it left behind', async () => {
     assert.strictEqual(fs.readdirSync(path.join(options.folder, '.ripflow')).length, 1);
     ytdlp.cleanUp('endless____', options);
     assert.deepStrictEqual(fs.readdirSync(options.folder), []);
+});
+
+test('keeps the work folder as long as another download needs it', async () => {
+    const options = { kind: 'video', height: null, folder: path.join(TEMP, 'shared') };
+    let started = false;
+    const { done, cancel } = ytdlp.startDownload('endless____', options, () => { started = true; });
+    await until(() => started);
+    const work = path.join(options.folder, '.ripflow');
+    for (const name of fs.readdirSync(work)) fs.rmSync(path.join(work, name));
+    ytdlp.cleanUp(ID, options);
+    assert.ok(fs.existsSync(work));
+    cancel();
+    await done;
+    ytdlp.cleanUp(ID, options);
+    assert.ok(!fs.existsSync(work));
 });
 
 test('looks up a video', async () => {

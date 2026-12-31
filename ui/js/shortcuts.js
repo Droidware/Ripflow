@@ -1,0 +1,67 @@
+// Keyboard shortcuts.
+import { state } from './app.js';
+import { $, el } from './dom.js';
+import { toggleLayout } from './library.js';
+import { changeVolume, next, previous, seekBy, showNow, toggle, toggleMute, toggleRepeat, toggleShuffle } from './player.js';
+import { current, goBack, show } from './views.js';
+
+function search() {
+    if (!['library', 'artists', 'albums'].includes(current.view)) show('library');
+    $('filter').select();
+}
+
+// mod is Ctrl, or Command on a Mac.
+const SHORTCUTS = [
+    ['Space', 'Play or pause', toggle],
+    ['mod+ArrowRight', 'Next song', next],
+    ['mod+ArrowLeft', 'Previous song', previous],
+    ['ArrowRight', 'Skip 5 seconds', () => seekBy(5)],
+    ['ArrowLeft', 'Go back 5 seconds', () => seekBy(-5)],
+    ['mod+ArrowUp', 'Louder', () => changeVolume(0.05)],
+    ['mod+ArrowDown', 'Quieter', () => changeVolume(-0.05)],
+    ['m', 'Mute', toggleMute],
+    ['s', 'Shuffle', toggleShuffle],
+    ['r', 'Repeat', toggleRepeat],
+    ['q', 'What is playing, and the queue', () => showNow()],
+    ['mod+l', 'Enter a link', () => { show('get'); $('link').select(); }],
+    ['mod+f', 'Search the library', search],
+    ['mod+1', 'Get', () => show('get')],
+    ['mod+2', 'Downloads', () => show('downloads')],
+    ['mod+3', 'Library', () => show('library')],
+    ['mod+4', 'Artists', () => show('artists')],
+    ['mod+5', 'Albums', () => show('albums')],
+    ['mod+,', 'Settings', () => show('settings')],
+    ['g', 'Grid or list', toggleLayout],
+    ['?', 'Show these shortcuts', openShortcuts],
+];
+const BY_KEY = new Map(SHORTCUTS.map(([keys, , run]) => [keys, run]));
+const isMac = () => state.state.platform === 'darwin';
+
+const keyName = (key) => ({ mod: isMac() ? '⌘' : 'Ctrl', ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓' }[key] ?? (key.length === 1 ? key.toUpperCase() : key));
+
+export function openShortcuts() {
+    const rows = [...SHORTCUTS, ['Alt+ArrowUp', 'Move a selected row in a queue'], ['Esc', 'Close or go back']];
+    $('shortcut-list').replaceChildren(...rows.map(([keys, text]) => el('div', {}, el('dt', {}, ...keys.split('+').map((key) => el('kbd', { text: keyName(key) }))), el('dd', { text }))));
+    $('shortcuts').showModal();
+}
+$('show-shortcuts').addEventListener('click', openShortcuts);
+
+document.addEventListener('keydown', (event) => {
+    if (document.querySelector('dialog[open], #menu:popover-open') || event.altKey) return;
+    const typing = event.target.closest('input:not([type="range"], [type="checkbox"], [type="radio"]), textarea, select');
+    if (event.key === 'Escape') {
+        if (!$('now').hidden) showNow(false);
+        else if (typing) event.target.blur();
+        else goBack();
+        return;
+    }
+    const mod = isMac() ? event.metaKey : event.ctrlKey;
+    if (typing && (!mod || event.key.startsWith('Arrow'))) return;
+    // These already do something with the focused control.
+    if (!mod && event.key === ' ' && event.target.closest('button, input')) return;
+    if (!mod && event.key.startsWith('Arrow') && event.target.closest('input')) return;
+    const run = BY_KEY.get(`${mod ? 'mod+' : ''}${event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toLowerCase() : event.key}`);
+    if (!run || (event.repeat && ['s', 'r', 'm', 'q', 'g', ' '].includes(event.key))) return;
+    event.preventDefault();
+    run();
+});

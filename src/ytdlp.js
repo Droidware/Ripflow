@@ -78,13 +78,14 @@ const errorText = (line) => line.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?([\w-]{11}:\
 
 // Every download gets a name of its own while it's not finished, so that two of them can never
 // get in each other's way, and one that failed can continue where it stopped.
-const workName = (id, { kind, height, audioFormat }) => `${id}-${kind === 'audio' ? audioFormat : height ?? 'best'}`;
+const workName = (id, { kind, height, audioFormat, section }) => `${id}-${kind === 'audio' ? audioFormat : height ?? 'best'}`
+    + (section ? `-${section.start}-${section.end}` : '');
 const workFolder = (folder) => path.join(folder, '.ripflow');
 
 // Without a height this picks the best quality there is. Up to 1080p it prefers H.264,
 // which plays everywhere. YouTube only offers higher resolutions in newer formats.
 function downloadArgs(id, options) {
-    const { kind, height, audioFormat, folder } = options;
+    const { kind, height, audioFormat, folder, speedLimit, subtitles, section } = options;
     const format = kind === 'audio' ? [
         // M4A can be saved exactly as YouTube has it, without converting.
         '--format', audioFormat === 'm4a' ? 'ba[acodec^=mp4a]/ba/b' : 'ba/b',
@@ -98,12 +99,19 @@ function downloadArgs(id, options) {
             : `res:${height},fps,ext:mp4:m4a`,
         '--merge-output-format', 'mp4',
         '--remux-video', 'mp4',
+        // The ones YouTube makes by itself are only used if there are no others.
+        ...(subtitles ? ['--write-subs', '--write-auto-subs', '--sub-langs', subtitles.language, '--convert-subs', 'srt', '--embed-subs'] : []),
     ];
     return [
         ...common(), '--quiet', '--progress', ...format,
+        ...(speedLimit ? ['--limit-rate', `${speedLimit}K`] : []),
+        // Without the second one, parts start a bit too early or end too late.
+        ...(section ? ['--download-sections', `*${section.start}-${section.end}`, '--force-keyframes-at-cuts'] : []),
         '--output', path.join(workFolder(folder).replace(/%/g, '%%'), `${workName(id, options)}.%(ext)s`),
     ];
 }
+
+let running = 0; // How many downloads need the work folder right now
 
 // Removes what a download has left behind.
 function cleanUp(id, options) {
@@ -112,18 +120,27 @@ function cleanUp(id, options) {
         for (const file of fs.readdirSync(folder)) {
             if (file.startsWith(`${workName(id, options)}.`)) fs.rmSync(path.join(folder, file), { force: true });
         }
-        fs.rmdirSync(folder); // Only works if nothing else is in there
+        // Another download may be about to write its first file. This only works if the folder is empty.
+        if (!running) fs.rmdirSync(folder);
     } catch { /* There is nothing to remove, or it's still needed */ }
 }
 
+// Subtitles that were kept next to a video, with the end of their name: ".en.srt".
+function findSubtitles(file) {
+    const { dir, name } = path.parse(file);
+    return fs.readdirSync(dir).filter((other) => other.startsWith(`${name}.`) && other.endsWith('.srt'))
+        .map((other) => ({ file: path.join(dir, other), suffix: other.slice(name.length) }));
+}
+
 // Downloads in the background. onProgress gets { stage, downloaded, total, speed, eta }.
-// Resolves to { ok, file, resolution, error }, the file still has to be moved to its place.
+// Resolves to { ok, file, resolution, subtitles, error }, the files still have to be moved to their place.
 function startDownload(id, options, onProgress) {
     const number = (text) => (Number.isFinite(Number(text)) ? Number(text) : null);
     let file = null;
     let resolution = '';
     let error = null;
 
+    running += 1;
     const { done, cancel } = runPiped([
         ...downloadArgs(id, options),
         '--newline',
@@ -156,7 +173,7 @@ function startDownload(id, options, onProgress) {
 
     return {
         cancel,
-        done: done.then((ok) => ({ ok, file, resolution, error: ok ? null : error ?? 'The download failed' })),
+        done: done.finally(() => { running -= 1; }).then((ok) => ({ ok, file, resolution, subtitles: ok && file ? findSubtitles(file) : [], error: ok ? null : error ?? 'The download failed' })),
     };
 }
 
@@ -169,6 +186,16 @@ async function readJson(args, failure) {
     }).done;
     if (!ok) throw new Error(error ?? failure);
     return JSON.parse(json);
+}
+
+// The languages with subtitles, and the spoken one if YouTube has written it down by itself.
+function listSubtitles({ subtitles, automatic_captions: automatic, language }) {
+    const languages = Object.keys(subtitles ?? {}).filter((name) => name !== 'live_chat');
+    const spoken = Object.keys(automatic ?? {}).find((name) => name.endsWith('-orig'))?.replace(/-orig$/, '') ?? language;
+    return [
+        ...languages.map((name) => ({ language: name, automatic: false })),
+        ...(spoken && automatic?.[spoken] && !languages.includes(spoken) ? [{ language: spoken, automatic: true }] : []),
+    ];
 }
 
 // Looks up a video without downloading it.
@@ -190,6 +217,8 @@ async function getInfo(id) {
         music: Boolean(info.track) || (info.categories ?? []).includes('Music'),
         live: ['is_live', 'is_upcoming'].includes(info.live_status),
         heights: [...new Set(heights)].sort((a, b) => b - a),
+        subtitles: listSubtitles(info),
+        chapters: (info.chapters ?? []).map((chapter) => ({ title: chapter.title, start: chapter.start_time, end: chapter.end_time })),
     };
 }
 

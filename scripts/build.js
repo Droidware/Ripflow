@@ -1,87 +1,71 @@
 // Builds build/Ripflow.exe, or build/Ripflow.app and a .zip of it on a Mac.
-// Either has Node.js, the app and its UI in one program.
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const { version } = require('../package.json');
-const { FILES } = require('../src/assets');
 
 const ROOT = path.join(__dirname, '..');
-const MAC = process.platform === 'darwin';
-const OUT = path.join(ROOT, 'build', MAC ? 'Ripflow-mac.zip' : 'Ripflow.exe');
-const TEMP = path.join(ROOT, 'build', '.temp');
+const BUILD = path.join(ROOT, 'build');
+const TEMP = path.join(BUILD, '.temp');
 const temp = (name) => path.join(TEMP, name);
-const FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
+const MAC = process.platform === 'darwin';
+const OUT = path.join(BUILD, MAC ? 'Ripflow-mac.zip' : 'Ripflow.exe');
 const run = (command, ...args) => execFileSync(command, args, { stdio: 'pipe' });
 
+let packed; // The folder with the app
+
 function check(exe) {
-    const output = execFileSync(exe, ['--check'], { encoding: 'utf8', timeout: 30_000 });
+    const output = execFileSync(exe, ['--check'], { encoding: 'utf8', timeout: 60_000 });
     if (output.trim() !== `ripflow ${version} ok`) throw new Error(`Unexpected answer: ${output}`);
 }
 
-const bundleSteps = [
-    ['Bundle the code', async () => {
-        await require('esbuild').build({
-            entryPoints: [path.join(ROOT, 'src/main.js')],
-            outfile: temp('app.js'),
-            bundle: true,
-            minify: true,
-            platform: 'node',
-            target: `node${process.versions.node}`,
-            logLevel: 'error',
-        });
-    }],
-    ['Pack the UI', () => {
-        fs.writeFileSync(temp('sea.json'), JSON.stringify({
-            main: temp('app.js'),
-            output: temp('app.blob'),
-            disableExperimentalSEAWarning: true,
-            assets: Object.fromEntries(FILES.map((name) => [name, path.join(ROOT, 'ui', name)])),
-        }));
-        execFileSync(process.execPath, ['--experimental-sea-config', temp('sea.json')], { stdio: 'pipe' });
-    }],
-];
+const packStep = ['Pack the app', async () => {
+    const { packager } = await import('@electron/packager');
+    // Only what the app needs. Everything it uses comes with Electron.
+    const kept = /^\/(package\.json|LICENSE|src|ui)(\/|$)/;
+    [packed] = await packager({
+        dir: ROOT,
+        out: TEMP,
+        name: 'Ripflow',
+        platform: process.platform,
+        arch: MAC ? 'arm64' : 'x64',
+        asar: true,
+        quiet: true,
+        prune: false,
+        ignore: (file) => file !== '' && !kept.test(file.replace(/\\/g, '/')),
+        appBundleId: 'io.github.droidware.ripflow',
+        appCategoryType: 'public.app-category.music',
+        appCopyright: `Copyright 2022-${new Date().getFullYear()} Androidy`,
+        icon: MAC ? temp('Ripflow.icns') : path.join(ROOT, 'ui/icon.ico'),
+        win32metadata: { CompanyName: 'Androidy', FileDescription: 'Ripflow', ProductName: 'Ripflow' },
+    });
+}];
 
 const windowsSteps = [
-    ['Put it in Node.js', async () => {
-        // Node's signature has to go, it's not valid anymore once the file is changed.
-        const { NtExecutable } = await import('resedit');
-        const node = NtExecutable.from(fs.readFileSync(process.execPath), { ignoreCert: true });
-        fs.writeFileSync(temp('Ripflow.exe'), Buffer.from(node.generate()));
-        await require('postject').inject(temp('Ripflow.exe'), 'NODE_SEA_BLOB', fs.readFileSync(temp('app.blob')), {
-            sentinelFuse: FUSE,
-        });
-    }],
-    ['Add icon and details', async () => {
-        const { NtExecutable, NtExecutableResource, Data, Resource } = await import('resedit');
-        const exe = NtExecutable.from(fs.readFileSync(temp('Ripflow.exe')));
-        exe.newHeader.optionalHeader.subsystem = 2; // A windowed app, so no console opens
+    packStep,
+    ['Make it one file', () => {
+        // Translations of Chromium's own texts, which never show up.
+        const locales = path.join(packed, 'locales');
+        for (const name of fs.readdirSync(locales)) if (name !== 'en-US.pak') fs.rmSync(path.join(locales, name));
 
-        const resources = NtExecutableResource.from(exe);
-        const icon = Data.IconFile.from(fs.readFileSync(path.join(ROOT, 'ui/icon.ico')));
-        const [group] = Resource.IconGroupEntry.fromEntries(resources.entries);
-        Resource.IconGroupEntry.replaceIconsForResource(
-            resources.entries, group?.id ?? 1, group?.lang ?? 1033, icon.icons.map((item) => item.data),
+        const system = process.env.SystemRoot;
+        run(path.join(system, 'System32/tar.exe'), '-a', '-cf', temp('app.zip'), '-C', packed, ...fs.readdirSync(packed));
+        const launcher = fs.readFileSync(path.join(__dirname, 'launcher.cs'), 'utf8').replaceAll('@VERSION@', version);
+        fs.writeFileSync(temp('launcher.cs'), launcher);
+        // Every Windows has this compiler.
+        run(
+            path.join(system, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'),
+            '/nologo', '/target:winexe', '/platform:x64', '/optimize',
+            `/out:${temp('Ripflow.exe')}`, `/win32icon:${path.join(ROOT, 'ui/icon.ico')}`, `/resource:${temp('app.zip')},app.zip`,
+            '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll',
+            temp('launcher.cs'),
         );
-
-        const [info] = Resource.VersionInfo.fromEntries(resources.entries);
-        const [language] = info.getAllLanguagesForStringValues();
-        info.removeAllStringValues(language);
-        info.setFileVersion(version, language.lang);
-        info.setProductVersion(version, language.lang);
-        info.setStringValues(language, {
-            ProductName: 'Ripflow',
-            FileDescription: 'Ripflow',
-            CompanyName: 'Androidy',
-            LegalCopyright: `Copyright 2022-${new Date().getFullYear()} Androidy`,
-            OriginalFilename: 'Ripflow.exe',
-        });
-        info.outputToResourceEntries(resources.entries);
-        resources.outputResource(exe);
-        fs.writeFileSync(temp('Ripflow.exe'), Buffer.from(exe.generate()));
     }],
-    ['Check that it runs', () => check(temp('Ripflow.exe'))],
+    ['Check that it runs', () => {
+        check(temp('Ripflow.exe'));
+        check(path.join(packed, 'Ripflow.exe'));
+    }],
     ['Save it', () => {
         // Only replaces the old .exe now, so a failed build never breaks a working one.
         try {
@@ -93,37 +77,8 @@ const windowsSteps = [
     }],
 ];
 
-const APP = temp('Ripflow.app');
-const MAC_EXE = path.join(APP, 'Contents/MacOS/Ripflow');
-const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleName</key><string>Ripflow</string>
-    <key>CFBundleExecutable</key><string>Ripflow</string>
-    <key>CFBundleIdentifier</key><string>io.github.droidware.ripflow</string>
-    <key>CFBundleIconFile</key><string>Ripflow</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>${version}</string>
-    <key>CFBundleVersion</key><string>${version}</string>
-    <key>LSMinimumSystemVersion</key><string>13.5</string>
-    <key>LSUIElement</key><true/>
-</dict>
-</plist>
-`;
-
 const macSteps = [
-    ['Put it in Node.js', async () => {
-        fs.mkdirSync(path.dirname(MAC_EXE), { recursive: true });
-        fs.copyFileSync(process.execPath, MAC_EXE);
-        fs.chmodSync(MAC_EXE, 0o755);
-        // Node's signature has to go, it's not valid anymore once the file is changed.
-        run('codesign', '--remove-signature', MAC_EXE);
-        await require('postject').inject(MAC_EXE, 'NODE_SEA_BLOB', fs.readFileSync(temp('app.blob')), {
-            sentinelFuse: FUSE, machoSegmentName: 'NODE_SEA',
-        });
-    }],
-    ['Add icon and details', () => {
+    ['Make the icon', () => {
         const icons = temp('Ripflow.iconset');
         fs.mkdirSync(icons);
         for (const size of [16, 32, 128, 256, 512]) {
@@ -132,21 +87,19 @@ const macSteps = [
                 run('sips', '-z', String(size * scale), String(size * scale), path.join(ROOT, 'ui/icon-mac.png'), '--out', path.join(icons, name));
             }
         }
-        const resources = path.join(APP, 'Contents/Resources');
-        fs.mkdirSync(resources);
-        run('iconutil', '-c', 'icns', icons, '-o', path.join(resources, 'Ripflow.icns'));
-        fs.writeFileSync(path.join(APP, 'Contents/Info.plist'), PLIST);
+        run('iconutil', '-c', 'icns', icons, '-o', temp('Ripflow.icns'));
     }],
+    packStep,
     // Macs with Apple chips only run signed programs. This signature doesn't say who made it.
-    ['Sign it', () => run('codesign', '--force', '--sign', '-', APP)],
+    ['Sign it', () => run('codesign', '--force', '--deep', '--sign', '-', path.join(packed, 'Ripflow.app'))],
     ['Check that it runs', () => {
-        run('codesign', '--verify', '--strict', APP);
-        check(MAC_EXE);
+        run('codesign', '--verify', '--deep', '--strict', path.join(packed, 'Ripflow.app'));
+        check(path.join(packed, 'Ripflow.app/Contents/MacOS/Ripflow'));
     }],
     ['Save it', () => {
-        const app = path.join(ROOT, 'build/Ripflow.app');
+        const app = path.join(BUILD, 'Ripflow.app');
         fs.rmSync(app, { recursive: true, force: true });
-        fs.renameSync(APP, app);
+        fs.renameSync(path.join(packed, 'Ripflow.app'), app);
         fs.rmSync(OUT, { force: true });
         run('ditto', '-c', '-k', '--keepParent', app, OUT);
     }],
@@ -154,19 +107,19 @@ const macSteps = [
 
 async function main() {
     if (!MAC && process.platform !== 'win32') throw new Error('The app can only be built on Windows or a Mac');
-    const steps = [...bundleSteps, ...(MAC ? macSteps : windowsSteps)];
+    const steps = MAC ? macSteps : windowsSteps;
     const started = performance.now();
     const seconds = (since) => `${((performance.now() - since) / 1000).toFixed(1)}s`;
-    console.log(`\n  Building Ripflow ${version} with Node.js ${process.versions.node}\n`);
+    console.log(`\n  Building Ripflow ${version}\n`);
 
     fs.rmSync(TEMP, { recursive: true, force: true });
     fs.mkdirSync(TEMP, { recursive: true });
     try {
-        for (const [i, [name, run]] of steps.entries()) {
+        for (const [i, [name, step]] of steps.entries()) {
             const since = performance.now();
             process.stdout.write(`  ${i + 1}/${steps.length}  ${name.padEnd(22)}`);
             try {
-                await run();
+                await step();
             } catch (error) {
                 console.log('failed');
                 throw error;
@@ -174,13 +127,13 @@ async function main() {
             console.log(seconds(since));
         }
     } finally {
-        fs.rmSync(TEMP, { recursive: true, force: true });
+        fs.rmSync(TEMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
     const size = (fs.statSync(OUT).size / 1e6).toFixed(0);
     console.log(`\n  Done in ${seconds(started)}: ${path.relative(process.cwd(), OUT)} (${size} MB)\n`);
 }
 
 main().catch((error) => {
-    console.error(`\n  Build failed: ${error.stderr?.toString().trim() || error.message}\n`);
+    console.error(`\n  Build failed: ${[error.message, error.stdout, error.stderr].map((text) => text?.toString().trim()).filter(Boolean).join('\n')}\n`);
     process.exitCode = 1;
 });

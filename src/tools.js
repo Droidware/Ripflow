@@ -3,7 +3,6 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { isSea } = require('node:sea');
 const { gunzipSync } = require('node:zlib');
 
 const { downloadFile, readText } = require('./fetch');
@@ -50,8 +49,8 @@ function isRecent(name, version) {
 
 // Returns the runtime the way yt-dlp wants it: "name" or "name:path".
 function findRuntime() {
-    // The built .exe can't act as Node.js, but the one running the code can.
-    if (!isSea()) return `node:${process.execPath}`;
+    // The app can't act as Node.js, but the one running the terminal version can.
+    if (!process.versions.electron) return `node:${process.execPath}`;
     const deno = path.join(DENO_DIR, WINDOWS ? 'deno.exe' : 'deno');
     if (isRecent('deno', output(deno, ['--version']))) return `deno:${deno}`;
     return ['node', 'deno'].find((name) => isRecent(name, output(name, ['--version']))) ?? null;
@@ -133,6 +132,7 @@ async function install(onProgress = () => {}) {
 }
 
 const ffmpegPath = () => path.join(found.ffmpeg ?? '', 'ffmpeg');
+const ffprobePath = () => path.join(found.ffmpeg ?? '', 'ffprobe');
 
 // Tells yt-dlp where to find everything.
 const ytdlpArgs = () => [
@@ -140,4 +140,4 @@ const ytdlpArgs = () => [
     ...(found.ffmpeg ? ['--ffmpeg-location', found.ffmpeg] : []),
 ];
 
-module.exports = { install, ffmpegPath, ytdlpArgs, findChecksum, isRecent };
+module.exports = { install, ffmpegPath, ffprobePath, ytdlpArgs, findChecksum, isRecent };

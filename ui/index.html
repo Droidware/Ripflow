@@ -2,52 +2,79 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#0f1113">
     <title>Ripflow</title>
-    <link rel="icon" href="icon.svg">
     <link rel="preload" href="onest.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="style.css">
-    <script src="app.js" defer></script>
+    <script type="module" src="js/main.js"></script>
 </head>
 <body>
     <svg hidden>
-        <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
-        <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></symbol>
-        <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5V5.5L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-        <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5V5.5L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-        <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7a2 2 0 0 1 2-2h3.7l2.3 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
-        <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
-        <symbol id="i-retry" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-        <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="8" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="16" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
-        <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 17.5V6l10-2v11.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="6.5" cy="17.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.5" cy="15.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+        <symbol id="i-get" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+        <symbol id="i-downloads" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h9"/><path d="M18 14.5v5M15.8 17.5l2.2 2.2 2.2-2.2"/></symbol>
+        <symbol id="i-library" viewBox="0 0 24 24"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></symbol>
+        <symbol id="i-artists" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20c.6-3.8 3.4-5.8 7.2-5.8s6.600 2 7.200 5.800"/></symbol>
+        <symbol id="i-albums" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.200"/><circle cx="12" cy="12" r="2.300"/></symbol>
+        <symbol id="i-storage" viewBox="0 0 24 24"><path d="M12 3.800a8.200 8.200 0 1 0 8.200 8.200H12z"/><path d="M15.500 4.600a8.200 8.200 0 0 1 3.900 3.900h-3.900z"/></symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.600"/><circle cx="8" cy="16" r="2.600"/></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.500v13l10.500-6.500z" fill="currentColor"/></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.500 6v12M15.500 6v12" stroke-width="3.600"/></symbol>
+        <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 6.500v11l8.500-5.500z" fill="currentColor"/><path d="M18 6v12"/></symbol>
+        <symbol id="i-previous" viewBox="0 0 24 24"><path d="M18 6.500v11L9.500 12z" fill="currentColor"/><path d="M6 6v12"/></symbol>
+        <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3.500 7H6c5 0 6.500 10 11.500 10h3M3.500 17H6c1.700 0 3-1.100 4-2.600M13.500 9.600c1-1.500 2.300-2.600 4-2.600h3M18 4.500 20.500 7 18 9.500M18 14.500l2.500 2.500-2.500 2.500"/></symbol>
+        <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 11.500V10a3.500 3.500 0 0 1 3.500-3.500H20M20 12.500V14a3.500 3.500 0 0 1-3.500 3.500H4M17.500 4 20 6.500 17.500 9M6.500 15 4 17.500 6.500 20"/></symbol>
+        <symbol id="i-repeat-one" viewBox="0 0 24 24"><path d="M4 11.500V10a3.500 3.500 0 0 1 3.500-3.500H20M20 12.500V14a3.500 3.500 0 0 1-3.500 3.500H4M17.500 4 20 6.500 17.500 9M6.500 15 4 17.500 6.500 20M11 10.600l1.300-.8v4.600"/></symbol>
+        <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500V5.500L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></symbol>
+        <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500V5.500L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></symbol>
+        <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6.500h16M4 11.500h9M4 16.500h7"/><path d="M16 12.500v6l4.500-3z" fill="currentColor"/></symbol>
+        <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 14.500l6-6 6 6"/></symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.500l6 6 6-6"/></symbol>
+        <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.500 6l-6 6 6 6"/></symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></symbol>
+        <symbol id="i-retry" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.200-5.100M19 4v4h-4"/></symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.500 7a2 2 0 0 1 2-2h3.700l2.300 2.500h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+        <symbol id="i-more" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3"/></symbol>
+        <symbol id="i-edit" viewBox="0 0 24 24"><path d="M5 19l1-4L15.500 5.500a2 2 0 0 1 3 3L9 18z"/></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.500h4V7M7 7l.8 12.500h8.400L17 7"/></symbol>
+        <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4.500" y="4.500" width="6" height="6" rx="1.500"/><rect x="13.500" y="4.500" width="6" height="6" rx="1.500"/><rect x="4.500" y="13.500" width="6" height="6" rx="1.500"/><rect x="13.500" y="13.500" width="6" height="6" rx="1.500"/></symbol>
+        <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01"/></symbol>
+        <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 7h.01M15 7h.01M9 12h.01M15 12h.01M9 17h.01M15 17h.01" stroke-width="2.600"/></symbol>
+        <symbol id="i-image" viewBox="0 0 24 24"><rect x="4" y="4.500" width="16" height="15" rx="2.500"/><circle cx="9" cy="9.500" r="1.500"/><path d="M4.500 17l4.500-4 3 2.500 3.500-3.500 4 4"/></symbol>
+        <symbol id="i-preset" viewBox="0 0 24 24"><path d="M7 4.500h10v15l-5-4-5 4z"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/></symbol>
+        <symbol id="i-video" viewBox="0 0 24 24"><rect x="3.500" y="6" width="12" height="12" rx="2.500"/><path d="M15.500 11l5-3v8l-5-3"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M5.500 12.500l4.500 4.500 9-10"/></symbol>
     </svg>
 
     <div id="backdrop" aria-hidden="true"></div>
-    <svg id="waves" viewBox="0 0 1600 300" preserveAspectRatio="none" aria-hidden="true"><path d="M0 150c133 -110 267 -110 400 0s267 110 400 0c133 -110 267 -110 400 0s267 110 400 0c133 -110 267 -110 400 0s267 110 400 0"/><path d="M0 180c133 -150 267 -150 400 0s267 150 400 0c133 -150 267 -150 400 0s267 150 400 0c133 -150 267 -150 400 0s267 150 400 0"/><path d="M0 215c133 -90 267 -90 400 0s267 90 400 0c133 -90 267 -90 400 0s267 90 400 0c133 -90 267 -90 400 0s267 90 400 0"/></svg>
+    <div id="drag"></div>
 
-    <header>
-        <div class="brand"><img src="icon.svg" alt="" width="30" height="30"><h1>ripflow</h1></div>
+    <aside id="sidebar">
+        <div class="brand"><img src="icon.svg" alt="" width="28" height="28"><h1>ripflow</h1></div>
         <nav aria-label="Main">
-            <button type="button" data-view="get" aria-current="page">Get</button>
-            <button type="button" data-view="library">Library <span id="library-count"></span></button>
+            <button type="button" data-view="get"><svg><use href="#i-get"/></svg><span>Get</span></button>
+            <button type="button" data-view="downloads"><svg><use href="#i-downloads"/></svg><span>Downloads</span><b id="downloads-count" hidden></b></button>
+            <hr>
+            <button type="button" data-view="library"><svg><use href="#i-library"/></svg><span>Library</span></button>
+            <button type="button" data-view="artists"><svg><use href="#i-artists"/></svg><span>Artists</span></button>
+            <button type="button" data-view="albums"><svg><use href="#i-albums"/></svg><span>Albums</span></button>
+            <hr>
+            <button type="button" data-view="storage"><svg><use href="#i-storage"/></svg><span>Storage</span></button>
+            <button type="button" data-view="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></button>
         </nav>
-        <button id="open-settings" class="icon" type="button" aria-label="Settings" title="Settings"><svg><use href="#i-settings"/></svg></button>
-    </header>
-
-    <main>
         <section id="setup" role="status" hidden>
             <strong id="setup-title"></strong>
             <span id="setup-text"></span>
+            <progress id="setup-bar" max="1"></progress>
             <button id="setup-retry" type="button">Try again</button>
         </section>
-
         <section id="update" role="status" hidden>
             <strong id="update-title"></strong>
             <span id="update-text"></span>
-            <button id="update-restart" type="button">Restart now</button>
+            <button id="update-restart" class="primary" type="button">Restart now</button>
         </section>
+    </aside>
 
+    <main id="main" tabindex="-1">
         <!-- Get -->
         <div id="view-get" class="view">
             <form id="link-form">
@@ -58,19 +85,26 @@
                     <button id="find" class="primary" type="submit">Find</button>
                 </div>
                 <p id="link-error" class="error" role="alert"></p>
-                <p id="link-hint"><span id="paste-keys">Ctrl+V</span> works anywhere in this window. Playlists and several links at once work too.</p>
+                <p id="link-hint"><kbd id="paste-keys">Ctrl V</kbd> works anywhere. Playlists and several links at once work too.</p>
             </form>
+            <svg id="waves" viewBox="0 0 1600 300" preserveAspectRatio="none" aria-hidden="true"><path d="M0 150c133 -110 267 -110 400 0s267 110 400 0c133 -110 267 -110 400 0s267 110 400 0c133 -110 267 -110 400 0s267 110 400 0"/><path d="M0 180c133 -150 267 -150 400 0s267 150 400 0c133 -150 267 -150 400 0s267 150 400 0c133 -150 267 -150 400 0s267 150 400 0"/><path d="M0 215c133 -90 267 -90 400 0s267 90 400 0c133 -90 267 -90 400 0s267 90 400 0c133 -90 267 -90 400 0s267 90 400 0"/></svg>
 
             <section id="stage" aria-label="Selected video" data-kind="audio" hidden>
-                <div class="art-box">
-                    <img id="art" alt="">
-                    <span id="duration"></span>
+                <div class="art-side">
+                    <div class="art-box">
+                        <img id="art" alt="">
+                        <span id="duration"></span>
+                    </div>
+                    <button id="change-cover" type="button"><svg><use href="#i-image"/></svg>Use another picture</button>
                 </div>
 
                 <form id="options">
-                    <div class="switch" role="radiogroup" aria-label="Save as">
-                        <label><input type="radio" name="kind" value="audio" checked><span>Song</span></label>
-                        <label><input type="radio" name="kind" value="video"><span>Video</span></label>
+                    <div class="bar">
+                        <div class="switch" role="radiogroup" aria-label="Save as">
+                            <label><input type="radio" name="kind" value="audio" checked><span>Song</span></label>
+                            <label><input type="radio" name="kind" value="video"><span>Video</span></label>
+                        </div>
+                        <button id="presets" type="button" aria-haspopup="menu"><svg><use href="#i-preset"/></svg>Presets</button>
                     </div>
 
                     <div id="song">
@@ -84,7 +118,7 @@
                         </div>
                         <div id="matches-box">
                             <p id="matches-title"></p>
-                            <div id="matches" role="group" aria-labelledby="matches-title"></div>
+                            <div id="matches" class="matches" role="group" aria-labelledby="matches-title"></div>
                             <button id="search-again" class="link" type="button">Search again with this title and artist</button>
                         </div>
                     </div>
@@ -92,26 +126,43 @@
                     <div id="clip">
                         <h2 id="video-title"></h2>
                         <p id="channel"></p>
-                        <div id="qualities" class="chips" role="radiogroup" aria-label="Quality"></div>
                     </div>
 
-                    <div id="notes">
-                        <p id="saved-note" hidden></p>
-                        <button id="get-playlist" class="link" type="button" hidden>Show the whole playlist</button>
-                    </div>
-
-                    <div class="actions">
-                        <div id="formats" class="chips" role="radiogroup" aria-label="Audio format">
+                    <dl class="choices">
+                        <div class="for-audio"><dt>Format</dt><dd class="chips" role="radiogroup" aria-label="Audio format">
                             <label title="Plays everywhere"><input type="radio" name="audioFormat" value="mp3"><span>MP3</span></label>
                             <label title="Original sound, not converted"><input type="radio" name="audioFormat" value="m4a"><span>M4A</span></label>
-                        </div>
-                        <button id="download" class="primary" type="submit">Download</button>
-                    </div>
+                        </dd></div>
+                        <div class="for-video"><dt>Quality</dt><dd id="qualities" class="chips" role="radiogroup" aria-label="Quality"></dd></div>
+                        <div class="for-video"><dt><label for="subtitles">Subtitles</label></dt><dd>
+                            <select id="subtitles" name="subtitles"></select>
+                            <label id="srt" class="check" hidden><input type="checkbox" name="subtitleFile"><span>Also as .srt file</span></label>
+                        </dd></div>
+                        <div><dt>Part</dt><dd>
+                            <label class="check"><input type="checkbox" name="cut"><span>Only save a part of it</span></label>
+                            <div id="trim" hidden>
+                                <div class="trim-track">
+                                    <div id="trim-fill"></div>
+                                    <input id="trim-from" type="range" min="0" step="1" aria-label="Start">
+                                    <input id="trim-to" type="range" min="0" step="1" aria-label="End">
+                                </div>
+                                <div class="trim-times">
+                                    <label>From <input name="from" autocomplete="off" size="7"></label>
+                                    <label>to <input name="to" autocomplete="off" size="7"></label>
+                                    <select id="chapters" aria-label="Chapter" hidden></select>
+                                </div>
+                            </div>
+                        </dd></div>
+                    </dl>
+
+                    <p id="saved-note" hidden></p>
+                    <button id="download" class="primary" type="submit">Download</button>
+                    <button id="get-playlist" class="link" type="button" hidden>Show the whole playlist</button>
                 </form>
             </section>
 
             <form id="list" aria-labelledby="list-title" data-kind="audio" hidden>
-                <div class="list-head">
+                <div class="head">
                     <h2 id="list-title"></h2>
                     <label class="check"><input id="list-all" type="checkbox"><span id="list-count"></span></label>
                 </div>
@@ -126,100 +177,207 @@
                         <label title="Plays everywhere"><input type="radio" name="audioFormat" value="mp3"><span>MP3</span></label>
                         <label title="Original sound, not converted"><input type="radio" name="audioFormat" value="m4a"><span>M4A</span></label>
                     </div>
-                    <div class="chips for-video" role="radiogroup" aria-label="Highest quality">
-                        <label><input type="radio" name="height" value="" checked><span>Best</span></label>
-                        <label><input type="radio" name="height" value="1080"><span>1080p</span></label>
-                        <label><input type="radio" name="height" value="720"><span>720p</span></label>
-                        <label><input type="radio" name="height" value="480"><span>480p</span></label>
-                    </div>
+                    <select class="for-video" name="height" aria-label="Highest quality">
+                        <option value="">Best quality</option>
+                        <option value="2160">Up to 4K</option>
+                        <option value="1440">Up to 1440p</option>
+                        <option value="1080">Up to 1080p</option>
+                        <option value="720">Up to 720p</option>
+                        <option value="480">Up to 480p</option>
+                    </select>
+                    <select class="for-video" name="subtitles" aria-label="Subtitles"></select>
+                    <button id="list-presets" type="button" aria-haspopup="menu"><svg><use href="#i-preset"/></svg>Presets</button>
                     <button id="list-download" class="primary" type="submit">Download</button>
                 </div>
             </form>
+        </div>
 
-            <section id="queue" aria-label="Downloads" hidden>
-                <div class="queue-head">
-                    <span id="queue-count"></span>
-                    <button id="cancel-all" class="link" type="button">Cancel all</button>
-                    <button id="clear-done" class="link" type="button">Clear finished</button>
+        <!-- Downloads -->
+        <div id="view-downloads" class="view" hidden>
+            <div class="head">
+                <h2>Downloads</h2>
+                <select id="speed" aria-label="Speed limit"></select>
+                <button id="pause-all" type="button">Pause all</button>
+                <button id="resume-all" type="button">Resume all</button>
+                <button id="cancel-all" type="button">Cancel all</button>
+            </div>
+            <div id="downloads-empty" class="empty"><svg><use href="#i-downloads"/></svg><p>Nothing is downloading</p><span>Paste a link anywhere in Ripflow to start.</span></div>
+            <ul id="jobs"></ul>
+            <section id="history" hidden>
+                <div class="head small">
+                    <h3>History</h3>
+                    <div class="switch small" role="radiogroup" aria-label="Show">
+                        <label><input type="radio" name="history" value="all" checked><span>All</span></label>
+                        <label><input type="radio" name="history" value="done"><span>Saved</span></label>
+                        <label><input type="radio" name="history" value="failed"><span>Not saved</span></label>
+                    </div>
+                    <button id="clear-history" type="button">Clear</button>
                 </div>
-                <ul id="jobs"></ul>
+                <ul id="history-items"></ul>
             </section>
         </div>
 
-        <!-- Library -->
+        <!-- Library, artists and albums -->
         <div id="view-library" class="view" hidden>
-            <div class="toolbar">
-                <h2>Library</h2>
-                <input id="filter" type="search" placeholder="Search" aria-label="Search the library">
-                <div class="switch small" role="radiogroup" aria-label="Show">
+            <div class="head">
+                <h2 id="library-title"></h2>
+                <label class="search"><svg><use href="#i-search"/></svg><input id="filter" type="search" placeholder="Search" aria-label="Search the library"></label>
+                <div id="show" class="switch small" role="radiogroup" aria-label="Show">
                     <label><input type="radio" name="show" value="all" checked><span>All</span></label>
                     <label><input type="radio" name="show" value="audio"><span>Songs</span></label>
                     <label><input type="radio" name="show" value="video"><span>Videos</span></label>
                 </div>
-                <button id="open-folder" type="button">Open folder</button>
+                <select id="sort" aria-label="Sort by">
+                    <option value="added">Newest first</option>
+                    <option value="title">Title</option>
+                    <option value="artist">Artist</option>
+                    <option value="duration">Length</option>
+                    <option value="size">Size</option>
+                </select>
+                <button id="layout" class="icon" type="button"></button>
+                <button id="open-folder" class="icon" type="button" title="Open the downloads folder" aria-label="Open the downloads folder"><svg><use href="#i-folder"/></svg></button>
             </div>
-            <p id="library-empty"></p>
-            <ul id="items"></ul>
+            <div id="library-content"></div>
+        </div>
+
+        <!-- Storage -->
+        <div id="view-storage" class="view" hidden>
+            <div class="head"><h2>Storage</h2></div>
+            <div id="storage-content"></div>
+        </div>
+
+        <!-- Settings -->
+        <div id="view-settings" class="view" hidden>
+            <div class="head"><h2>Settings</h2></div>
+            <form id="settings">
+                <section>
+                    <h3>Downloads</h3>
+                    <label class="row column"><span>Save downloads in</span><span class="with-button"><input name="folder" spellcheck="false" autocomplete="off"><button id="choose-folder" type="button">Choose…</button></span></label>
+                    <label class="row column"><span>Name songs<small>Can use {title}, {artist}, {album}, {albumArtist}, {year}, {track}, {genre} and {id}. A / makes a folder.</small></span><input name="audioName" spellcheck="false" autocomplete="off"></label>
+                    <label class="row column"><span>Name videos<small>Can use {title}, {artist}, {id} and {resolution}.</small></span><input name="videoName" spellcheck="false" autocomplete="off"></label>
+                    <p id="settings-error" class="error" role="alert"></p>
+                    <label class="row"><span>Speed limit<small>For each download. Two run at the same time.</small></span><select id="speed-setting"></select></label>
+                    <div class="row column"><span>Presets<small>Save new ones from the Presets button when you download something.</small></span><ul id="preset-list"></ul></div>
+                </section>
+                <section>
+                    <h3>Appearance</h3>
+                    <div class="row"><span>Theme</span>
+                        <div class="switch small" role="radiogroup" aria-label="Theme">
+                            <label><input type="radio" name="theme" value="system"><span>Auto</span></label>
+                            <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+                            <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+                        </div>
+                    </div>
+                    <label class="row"><span>Colors from the artwork<small>The background follows the song or video you are looking at.</small></span><input type="checkbox" role="switch" name="dynamic"></label>
+                </section>
+                <section>
+                    <h3>App</h3>
+                    <label class="row"><span>Look up songs<small>Sends the title and artist to Apple Music to find the album, year, genre and cover.</small></span><input type="checkbox" role="switch" name="lookup"></label>
+                    <label class="row"><span>Notice copied links<small>Checks what you copy for YouTube links while Ripflow is open. Nothing is sent anywhere.</small></span><input type="checkbox" role="switch" name="clipboard"></label>
+                    <label class="row"><span>Notifications<small>Tells you when downloads have finished while you use something else.</small></span><input type="checkbox" role="switch" name="notify"></label>
+                    <label class="row"><span><span id="tray-label">Keep running in the tray</span><small id="tray-text">Closing the window doesn't quit Ripflow. Use the icon next to the clock.</small></span><input type="checkbox" role="switch" name="tray"></label>
+                    <label id="updates-row" class="row"><span>Update automatically<small>Downloads new versions of Ripflow from GitHub.</small></span><input type="checkbox" role="switch" name="updates"></label>
+                </section>
+                <footer><span id="version"></span><button id="show-shortcuts" type="button">Keyboard shortcuts</button></footer>
+            </form>
         </div>
     </main>
 
-    <section id="player" aria-label="Player" hidden>
-        <img id="player-art" alt="">
-        <div class="player-text"><strong id="player-title"></strong><span id="player-artist"></span></div>
-        <button id="player-toggle" class="icon solid" type="button" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
-        <span id="player-now" class="time">0:00</span>
-        <input id="player-seek" type="range" min="0" max="1000" value="0" aria-label="Position">
-        <span id="player-total" class="time"></span>
-        <div id="volume-box">
-            <button id="volume-mute" class="icon" type="button" aria-label="Mute" title="Mute"><svg><use href="#i-volume"/></svg></button>
-            <input id="volume" type="range" min="0" max="100" value="100" aria-label="Volume">
+    <!-- Player -->
+    <footer id="player" aria-label="Player" hidden>
+        <button id="player-open" type="button" aria-label="Show what is playing">
+            <span class="player-art"><img id="player-art" alt=""><svg><use href="#i-library"/></svg></span>
+            <span class="player-text"><strong id="player-title"></strong><span id="player-artist"></span></span>
+        </button>
+        <div class="player-middle">
+            <div class="controls">
+                <button class="icon toggle" type="button" data-do="shuffle"></button>
+                <button class="icon" type="button" data-do="previous"></button>
+                <button class="icon solid" type="button" data-do="toggle"></button>
+                <button class="icon" type="button" data-do="next"></button>
+                <button class="icon toggle" type="button" data-do="repeat"></button>
+            </div>
+            <div class="seek"><span class="time" data-now>0:00</span><input type="range" min="0" max="1000" value="0" data-seek aria-label="Position"><span class="time" data-total></span></div>
         </div>
-        <button id="player-close" class="icon" type="button" aria-label="Close player"><svg><use href="#i-close"/></svg></button>
+        <div class="player-end">
+            <button id="volume-mute" class="icon" type="button"></button>
+            <input id="volume" type="range" min="0" max="100" value="100" aria-label="Volume">
+            <button id="show-queue" class="icon" type="button" title="Queue (Q)" aria-label="Queue"><svg><use href="#i-queue"/></svg></button>
+            <button id="player-close" class="icon" type="button" title="Stop" aria-label="Stop"><svg><use href="#i-close"/></svg></button>
+        </div>
         <audio id="audio"></audio>
+    </footer>
+
+    <section id="now" aria-label="Now playing" hidden>
+        <button id="now-close" class="icon" type="button" title="Close (Esc)" aria-label="Close"><svg><use href="#i-down"/></svg></button>
+        <div class="now-main">
+            <div class="now-art"><svg><use href="#i-library"/></svg><img id="now-art" alt=""></div>
+            <h2 id="now-title"></h2>
+            <p id="now-artist"></p>
+            <div class="seek"><span class="time" data-now>0:00</span><input type="range" min="0" max="1000" value="0" data-seek aria-label="Position"><span class="time" data-total></span></div>
+            <div class="controls">
+                <button class="icon toggle" type="button" data-do="shuffle"></button>
+                <button class="icon" type="button" data-do="previous"></button>
+                <button class="icon solid" type="button" data-do="toggle"></button>
+                <button class="icon" type="button" data-do="next"></button>
+                <button class="icon toggle" type="button" data-do="repeat"></button>
+            </div>
+        </div>
+        <div class="now-queue">
+            <div class="head small"><h3>Queue</h3><button id="clear-queue" type="button">Clear what's next</button></div>
+            <ul id="queue"></ul>
+        </div>
     </section>
 
     <dialog id="theater" aria-label="Video player">
         <video id="movie" controls></video>
-        <p id="movie-error" hidden>This window can't play the format of this video. Use Show in folder and open it with another player.</p>
+        <p id="movie-error" hidden>Ripflow can't play the format of this video. Use Show in folder and open it with another player.</p>
         <button class="icon" type="button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button>
     </dialog>
 
-    <dialog id="settings" aria-labelledby="settings-title">
-        <form id="settings-form" method="dialog">
-            <h2 id="settings-title">Settings</h2>
-            <label class="row column"><span>Save downloads in</span><input name="folder" spellcheck="false" autocomplete="off"></label>
-            <label class="row column"><span>Name songs<small>Can use {title}, {artist}, {album}, {albumArtist}, {year}, {track}, {genre} and {id}. A / makes a folder.</small></span><input name="audioName" spellcheck="false" autocomplete="off"></label>
-            <label class="row column"><span>Name videos<small>Can use {title}, {artist}, {id} and {resolution}.</small></span><input name="videoName" spellcheck="false" autocomplete="off"></label>
-            <p id="settings-error" class="error" role="alert"></p>
-            <div class="row">
-                <span>Appearance</span>
-                <div class="switch small" role="radiogroup" aria-label="Appearance">
-                    <label><input type="radio" name="theme" value="system"><span>Auto</span></label>
-                    <label><input type="radio" name="theme" value="light"><span>Light</span></label>
-                    <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    <dialog id="editor" aria-labelledby="editor-title">
+        <form id="editor-form" method="dialog">
+            <h2 id="editor-title">Edit details</h2>
+            <div class="editor-body">
+                <button id="editor-cover" type="button" title="Use another picture"><svg><use href="#i-image"/></svg><img alt=""></button>
+                <div class="fields">
+                    <label class="wide"><span>Title</span><input name="title" autocomplete="off" spellcheck="false"></label>
+                    <label class="wide"><span>Artist</span><input name="artist" autocomplete="off" spellcheck="false"></label>
+                    <label class="wide for-audio"><span>Album</span><input name="album" autocomplete="off" spellcheck="false"></label>
+                    <label class="wide for-audio"><span>Album artist</span><input name="albumArtist" autocomplete="off" spellcheck="false"></label>
+                    <label class="for-audio"><span>Year</span><input name="year" autocomplete="off"></label>
+                    <label class="for-audio"><span>Track</span><input name="track" autocomplete="off"></label>
+                    <label class="wide for-audio"><span>Genre</span><input name="genre" autocomplete="off"></label>
                 </div>
             </div>
-            <label class="row">
-                <span>Look up songs<small>Sends the title and artist to Apple Music to find the album, year, genre and cover.</small></span>
-                <input type="checkbox" role="switch" name="lookup">
-            </label>
-            <label class="row" data-needs="notify">
-                <span>Notifications<small>Tells you when downloads have finished while you use something else.</small></span>
-                <input type="checkbox" role="switch" name="notify">
-            </label>
-            <label class="row" data-needs="tray">
-                <span>Keep running in the tray<small>Closing the window doesn't quit Ripflow. Use the icon next to the clock.</small></span>
-                <input type="checkbox" role="switch" name="tray">
-            </label>
-            <label class="row" data-needs="updates">
-                <span>Update Ripflow automatically<small>Downloads new versions from GitHub.</small></span>
-                <input type="checkbox" role="switch" name="updates">
-            </label>
-            <footer><span id="version"></span><button class="primary" type="submit">Done</button></footer>
+            <div class="for-audio">
+                <button id="editor-search" class="link" type="button">Find releases with this title and artist</button>
+                <div id="editor-matches" class="matches"></div>
+            </div>
+            <label class="check"><input type="checkbox" name="rename"><span>Rename the file too</span></label>
+            <p id="editor-error" class="error" role="alert"></p>
+            <footer><button type="button" data-close>Cancel</button><button id="editor-save" class="primary" type="submit">Save</button></footer>
         </form>
     </dialog>
 
+    <dialog id="ask" aria-labelledby="ask-title">
+        <form method="dialog">
+            <h2 id="ask-title"></h2>
+            <p id="ask-text"></p>
+            <input id="ask-input" autocomplete="off">
+            <footer><button type="button" data-close>Cancel</button><button id="ask-yes" class="primary" type="submit"></button></footer>
+        </form>
+    </dialog>
+
+    <dialog id="shortcuts" aria-labelledby="shortcuts-title">
+        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <dl id="shortcut-list"></dl>
+        <footer><button class="primary" type="button" data-close>Done</button></footer>
+    </dialog>
+
+    <input id="picture" type="file" accept="image/*" hidden>
+    <div id="menu" role="menu" popover="auto"></div>
+    <div id="toasts" role="status"></div>
     <div id="drop" aria-hidden="true">Drop the link</div>
-    <div id="offline" role="alert" hidden>Ripflow has stopped. Close this window and start it again.</div>
 </body>
 </html>

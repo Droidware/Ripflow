@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -16,7 +17,17 @@ const DEFAULTS = {
     updates: true,
     notify: true,
     tray: false,
+    clipboard: false,
+    dynamic: true,
+    speedLimit: 0, // In KB/s, for each download
+    presets: [
+        { id: 'song', name: 'Song, MP3', kind: 'audio', height: null, audioFormat: 'mp3', subtitles: null },
+        { id: 'original', name: 'Song, original sound', kind: 'audio', height: null, audioFormat: 'm4a', subtitles: null },
+        { id: 'video', name: 'Video, 1080p', kind: 'video', height: 1080, audioFormat: 'mp3', subtitles: null },
+    ],
 };
+const SWITCHES = ['lookup', 'updates', 'notify', 'tray', 'clipboard', 'dynamic'];
+const LANGUAGE = /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/;
 
 function read(name, fallback) {
     const file = path.join(DATA_DIR, name);
@@ -36,6 +47,20 @@ function write(name, data) {
     const file = path.join(DATA_DIR, name);
     fs.writeFileSync(`${file}.tmp`, JSON.stringify(data, null, 2));
     fs.renameSync(`${file}.tmp`, file);
+}
+
+// The part that presets and downloads have in common. Throws if it's not valid.
+function checkFormat({ kind, height = null, audioFormat = 'mp3', subtitles = null }) {
+    if (!['video', 'audio'].includes(kind)
+        || !(height === null || (Number.isInteger(height) && height > 0))
+        || !['mp3', 'm4a'].includes(audioFormat)
+        || (subtitles && !LANGUAGE.test(subtitles.language))) throw new Error('That format is not possible');
+    return {
+        kind,
+        height: kind === 'video' ? height : null,
+        audioFormat,
+        subtitles: kind === 'video' && subtitles ? { language: subtitles.language, file: Boolean(subtitles.file) } : null,
+    };
 }
 
 class Settings {
@@ -64,7 +89,11 @@ class Settings {
             if (!(changes.volume >= 0 && changes.volume <= 1)) throw new Error('Unknown volume');
             next.volume = Number(changes.volume);
         }
-        for (const name of ['lookup', 'updates', 'notify', 'tray']) {
+        if (changes.speedLimit !== undefined) {
+            if (!(changes.speedLimit >= 0 && changes.speedLimit <= 1e7)) throw new Error('Unknown speed limit');
+            next.speedLimit = Math.round(changes.speedLimit);
+        }
+        for (const name of SWITCHES) {
             if (changes[name] !== undefined) next[name] = Boolean(changes[name]);
         }
         for (const kind of ['audio', 'video']) {
@@ -84,10 +113,29 @@ class Settings {
             }
             next.folder = folder;
         }
+        this.#save(next);
+    }
+
+    // A preset with the same name is replaced.
+    addPreset({ name, ...format }) {
+        const text = String(name ?? '').trim().slice(0, 40);
+        if (!text) throw new Error('A preset needs a name');
+        const others = this.#values.presets.filter((preset) => preset.name.toLowerCase() !== text.toLowerCase());
+        if (others.length >= 30) throw new Error('There are too many presets. Remove one first.');
+        this.#save({ ...this.#values, presets: [...others, { id: randomUUID(), name: text, ...checkFormat(format) }] });
+    }
+
+    removePreset(id) {
+        this.#save({ ...this.#values, presets: this.#values.presets.filter((preset) => preset.id !== id) });
+    }
+
+    #save(next) {
         write('settings.json', next);
         this.#values = next;
     }
 }
+
+const sameSection = (a, b) => (a?.start ?? null) === (b?.start ?? null) && (a?.end ?? null) === (b?.end ?? null);
 
 // Everything that was downloaded, newest first.
 class Library {
@@ -106,8 +154,9 @@ class Library {
     }
 
     // Finds what was already downloaded from a video, if the file is still there.
-    findSaved(videoId, kind) {
-        return this.#items.find((item) => item.videoId === videoId && item.kind === kind && fs.existsSync(item.file));
+    findSaved(videoId, kind, section = null) {
+        return this.#items.find((item) => item.videoId === videoId && item.kind === kind
+            && sameSection(item.section, section) && fs.existsSync(item.file));
     }
 
     coverPath(id) {
@@ -118,6 +167,13 @@ class Library {
     add(item) {
         for (const old of this.#items.filter((other) => other.file === item.file)) this.#forget(old);
         this.#items.unshift(item);
+        write('library.json', this.#items);
+    }
+
+    update(id, changes) {
+        const item = this.find(id);
+        if (!item) return;
+        Object.assign(item, changes);
         write('library.json', this.#items);
     }
 
@@ -135,4 +191,4 @@ class Library {
     }
 }
 
-module.exports = { Settings, Library, COVERS_DIR };
+module.exports = { Settings, Library, COVERS_DIR, checkFormat, sameSection, read, write };

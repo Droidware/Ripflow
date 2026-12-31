@@ -1,8 +1,8 @@
 // Starts the built app like a user would, on a computer without ffmpeg, and checks that it sets
-// itself up, can convert to MP3, and quits once its window is closed. Meant for GitHub Actions.
+// itself up, shows its window, can convert to MP3, and quits once the window is closed.
+// Meant for GitHub Actions. With a file name after it, it also saves a picture of the window there.
 const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
-const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -10,7 +10,8 @@ const MAC = process.platform === 'darwin';
 const BUILD = path.join(__dirname, '../build');
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'ripflow-check-'));
 const BIN = MAC ? path.join(os.homedir(), 'Library/Application Support/Ripflow/bin') : path.join(BUILD, 'bin');
-const INSTANCE = path.join(DATA, 'instance.json');
+const PORT = 9777; // Where the window can be controlled from
+const PICTURE = process.argv[2];
 
 async function until(name, check, seconds) {
     const end = Date.now() + seconds * 1000;
@@ -26,35 +27,60 @@ async function until(name, check, seconds) {
 }
 
 function start() {
+    const args = [`--remote-debugging-port=${PORT}`];
     if (MAC) {
-        execFileSync('open', ['--env', `RIPFLOW_DATA=${DATA}`, '--env', 'RIPFLOW_NO_WINDOW=1', path.join(BUILD, 'Ripflow.app')]);
+        execFileSync('open', ['--env', `RIPFLOW_DATA=${DATA}`, path.join(BUILD, 'Ripflow.app'), '--args', ...args]);
         return;
     }
     const PATH = path.join(process.env.SystemRoot, 'System32');
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH'));
-    spawn(path.join(BUILD, 'Ripflow.exe'), [], { detached: true, stdio: 'ignore', env: { ...env, PATH, RIPFLOW_DATA: DATA, RIPFLOW_NO_WINDOW: '1' } }).unref();
+    spawn(path.join(BUILD, 'Ripflow.exe'), args, { detached: true, stdio: 'ignore', env: { ...env, PATH, RIPFLOW_DATA: DATA } }).unref();
+}
+
+const findWindow = () => fetch(`http://127.0.0.1:${PORT}/json`)
+    .then((res) => res.json())
+    .then((pages) => pages.find((page) => page.url.startsWith('ripflow://')), () => null);
+
+// Lets this script run code in the window.
+async function connect({ webSocketDebuggerUrl }) {
+    const socket = new WebSocket(webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+        socket.onopen = resolve;
+        socket.onerror = reject;
+    });
+    const waiting = new Map();
+    socket.onmessage = ({ data }) => {
+        const { id, result } = JSON.parse(data);
+        waiting.get(id)?.(result);
+        waiting.delete(id);
+    };
+    let count = 0;
+    const send = (method, params) => new Promise((resolve) => {
+        waiting.set(count += 1, resolve);
+        socket.send(JSON.stringify({ id: count, method, params }));
+    });
+    return {
+        send,
+        async run(expression) {
+            const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+            if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+            return result.value;
+        },
+    };
 }
 
 async function main() {
     start();
-    const { port } = await until('starts', () => fs.existsSync(INSTANCE) && JSON.parse(fs.readFileSync(INSTANCE, 'utf8')), 30);
-
-    let setup = {};
-    const window = http.get({ host: '127.0.0.1', port, path: '/events', headers: { 'Sec-Fetch-Site': 'same-origin' } }, (res) => {
-        let text = '';
-        res.on('error', () => {});
-        res.on('data', (data) => {
-            text += data;
-            const states = [...text.matchAll(/event: state\ndata: (.*)\n\n/g)];
-            if (states.length) setup = JSON.parse(states.at(-1)[1]).setup;
-        });
-    });
-    window.on('error', () => {});
-    await until('downloads what is missing', () => {
+    const window = await connect(await until('starts', findWindow, 60));
+    await until('downloads what is missing', async () => {
+        const { result } = await window.run("window.ripflow.call('hello')");
+        const { setup } = result.state;
         if (setup.state === 'error') throw new Error(`Setup failed: ${setup.message}`);
         return setup.state === 'ready';
     }, 240);
     console.log(`    ${fs.readdirSync(BIN).join(', ')}`);
+    await until('shows its window', () => window.run("document.body.classList.contains('ready') && document.visibilityState === 'visible'"), 10);
+    if (PICTURE) fs.writeFileSync(PICTURE, Buffer.from((await window.send('Page.captureScreenshot')).data, 'base64'));
 
     const ffmpeg = path.join(BIN, 'ffmpeg', 'ffmpeg');
     execFileSync(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=duration=1', path.join(DATA, 'test.mp3')]);
@@ -62,12 +88,12 @@ async function main() {
     execFileSync(path.join(BIN, 'yt-dlp' + (MAC ? '' : '.exe')), ['--version']);
     console.log('ok  yt-dlp runs');
 
-    window.destroy();
-    await until('quits after its window was closed', () => !fs.existsSync(INSTANCE), 20);
+    window.send('Runtime.evaluate', { expression: 'window.close()' });
+    await until('quits after its window was closed', async () => !await findWindow(), 20);
 }
 
-main().catch((error) => {
+main().then(() => process.exit(), (error) => {
     // Shown at the top of the run on GitHub
     console.log(`::error::${error.message.replace(/\n/g, ' ')}`);
-    process.exitCode = 1;
+    process.exit(1);
 });

@@ -52,6 +52,7 @@ beforeEach(() => {
     settings.update({ folder });
     library = new Library();
     jobs = new Jobs(settings, library);
+    jobs.start();
 });
 
 const video = (name, more) => ({
@@ -203,4 +204,77 @@ test('keeps both files if different videos get the same name', async () => {
         ['a', path.join('Someone', 'Same.mp3')],
         ['b', path.join('Someone', 'Same (2).mp3')],
     ]);
+});
+
+test('pauses and resumes downloads', async () => {
+    jobs.add(video('a'), video('b'), video('c'));
+    jobs.pause(idOf('a'));
+    assert.strictEqual(running[0].cancel.mock.callCount(), 1);
+    assert.deepStrictEqual(states(), { a: 'paused', b: 'running', c: 'running' });
+    jobs.resume(idOf('a'));
+    assert.strictEqual(states().a, 'queued');
+    running[1].succeed();
+    await until(() => running.length === 4);
+    assert.strictEqual(running[3].id, 'a__________');
+
+    jobs.pauseAll();
+    assert.deepStrictEqual(states(), { a: 'paused', b: 'done', c: 'paused' });
+    assert.strictEqual(jobs.active, false);
+    jobs.resumeAll();
+    await until(() => running.length === 6);
+    assert.deepStrictEqual(states(), { a: 'running', b: 'done', c: 'running' });
+});
+
+test('continues the queue after a restart', async () => {
+    jobs.add(video('a'), video('b'), video('c'), video('d'));
+    jobs.pause(idOf('d'));
+    running[0].fail('No');
+    await until(() => states().a === 'failed');
+    jobs.close();
+    assert.deepStrictEqual(running.slice(1).map((one) => one.cancel.mock.callCount()), [1, 1]);
+
+    running.length = 0;
+    jobs = new Jobs(settings, library);
+    assert.deepStrictEqual(states(), { a: 'failed', b: 'queued', c: 'queued', d: 'paused' });
+    assert.strictEqual(running.length, 0);
+    jobs.start();
+    assert.deepStrictEqual(running.map((one) => one.id[0]), ['b', 'c']);
+});
+
+test('changes the order of what is waiting', async () => {
+    jobs.add(video('a'), video('b'), video('c'), video('d'), video('e'));
+    jobs.move(idOf('e'), idOf('c'));
+    assert.deepStrictEqual(Object.keys(states()), ['a', 'b', 'e', 'c', 'd']);
+    jobs.move(idOf('e'), null);
+    jobs.move(idOf('d'), idOf('c'));
+    assert.deepStrictEqual(Object.keys(states()), ['a', 'b', 'd', 'c', 'e']);
+    running[0].succeed();
+    await until(() => running.length === 3);
+    assert.strictEqual(running[2].id[0], 'd');
+});
+
+test('downloads something from the history again', async () => {
+    jobs.add(video('a'));
+    running[0].succeed();
+    await until(() => !jobs.active);
+    jobs.retry(idOf('a'));
+    assert.deepStrictEqual(jobs.list().map((job) => job.state), ['done', 'running']);
+    running[1].succeed();
+    await until(() => !jobs.active);
+    assert.strictEqual(library.list().length, 1);
+});
+
+test('keeps a part of a song next to the whole one', async () => {
+    const section = { start: 70, end: 80 };
+    jobs.add(song('a'), song('a', { section }));
+    running[0].succeed();
+    await until(() => states().a === 'done' || library.list().length === 1);
+    running[1].succeed();
+    await until(() => !jobs.active);
+    assert.deepStrictEqual(library.list().map((item) => [path.basename(item.file), item.duration]), [
+        ['Someone - a [a__________] (1.10-1.20).mp3', 10],
+        ['Someone - a [a__________].mp3', 5],
+    ]);
+    assert.ok(library.findSaved('a__________', 'audio', section));
+    assert.ok(!library.findSaved('a__________', 'audio', { start: 0, end: 1 }));
 });

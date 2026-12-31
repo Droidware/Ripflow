@@ -2,11 +2,11 @@
 const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { isSea } = require('node:sea');
 const { promisify } = require('node:util');
 
 const { version } = require('../package.json');
 const { downloadFile, readText } = require('./fetch');
+const { BASE, PACKAGED } = require('./paths');
 const { findChecksum } = require('./tools');
 
 const run = promisify(execFile);
@@ -16,14 +16,15 @@ const LATEST = 'https://api.github.com/repos/Droidware/Ripflow/releases/latest';
 
 // What gets replaced: the .exe, or the whole .app on a Mac.
 const MAC = process.platform === 'darwin';
-const EXE = process.execPath;
+// The .exe unpacks the app and starts it, and says where it is itself.
+const EXE = MAC ? process.execPath : process.env.RIPFLOW_EXE ?? path.join(BASE, 'Ripflow.exe');
 const APP = MAC ? path.resolve(EXE, '../../..') : EXE;
 const ASSET = MAC ? 'Ripflow-mac.zip' : 'Ripflow.exe';
 const OLD = MAC ? path.join(path.dirname(APP), '.Ripflow.old.app') : `${EXE}.old`;
 const NEW = path.join(path.dirname(APP), MAC ? '.Ripflow.update' : 'Ripflow.update.exe');
 
 // macOS runs a new app from a hidden, read-only place until it's moved to another folder.
-const SUPPORTED = isSea() && (MAC
+const SUPPORTED = PACKAGED && (MAC
     ? process.arch === 'arm64' && APP.endsWith('.app') && !APP.includes('/AppTranslocation/')
     : process.platform === 'win32' && process.arch === 'x64');
 
@@ -63,7 +64,7 @@ async function installUpdate() {
 
     try {
         const { app, exe } = await download(tag);
-        const { stdout } = await run(exe, ['--check'], { timeout: 30_000, windowsHide: true });
+        const { stdout } = await run(exe, ['--check'], { timeout: 60_000, windowsHide: true });
         if (stdout.trim() !== `ripflow ${tag.slice(1)} ok`) throw new Error('The new version does not start');
 
         // Windows can't overwrite a running program, but it can rename it.
@@ -86,14 +87,18 @@ function removeOld(tries = 5) {
     if (!SUPPORTED) return;
     try {
         remove(OLD);
+        // The .exe has unpacked every version into a folder of its own.
+        const unpacked = path.join(BASE, 'app');
+        for (const name of MAC ? [] : fs.readdirSync(unpacked)) if (name !== version) remove(path.join(unpacked, name));
     } catch {
         if (tries > 1) setTimeout(() => removeOld(tries - 1), 3000).unref();
     }
 }
 
-// Starts the new version on the same port, so that the open window can continue with it.
-function startNew(port) {
-    spawn(EXE, [], { detached: true, stdio: 'ignore', env: { ...process.env, RIPFLOW_PORT: String(port) } }).unref();
+// Starts the new version. This one has to quit right after.
+function startNew() {
+    if (MAC) spawn('/usr/bin/open', ['-n', APP], { detached: true, stdio: 'ignore' }).unref();
+    else spawn(EXE, [], { detached: true, stdio: 'ignore' }).unref();
 }
 
 module.exports = { SUPPORTED, isNewer, installUpdate, removeOld, startNew };

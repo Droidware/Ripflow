@@ -70,4 +70,15 @@ function placeFile(file, folder, name, isSame) {
     }
 }
 
-module.exports = { DEFAULT_NAMES, checkTemplate, renderName, placeFile };
+// "1.05-2.30" for a part of a video. Colons are not possible in file names.
+function formatSection({ start, end }) {
+    const format = (seconds) => {
+        const total = Math.round(seconds);
+        const parts = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60];
+        if (!parts[0]) parts.shift();
+        return parts.map((part, i) => (i ? String(part).padStart(2, '0') : part)).join('.');
+    };
+    return `${format(start)}-${format(end)}`;
+}
+
+module.exports = { formatSection, DEFAULT_NAMES, checkTemplate, renderName, placeFile };

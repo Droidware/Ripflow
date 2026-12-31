@@ -91,3 +91,17 @@ test('an empty file name brings back the usual one', () => {
     settings.update({ audioName: ' ' });
     assert.strictEqual(settings.all.audioName, usual);
 });
+
+test('saves presets, and replaces those with the same name', () => {
+    const settings = new Settings();
+    const count = settings.all.presets.length;
+    settings.addPreset({ name: ' Phone ', kind: 'video', height: 720, subtitles: { language: 'en', file: 1 } });
+    settings.addPreset({ name: 'phone', kind: 'video', height: 480 });
+    const { presets } = new Settings().all;
+    assert.strictEqual(presets.length, count + 1);
+    assert.deepStrictEqual([presets.at(-1).name, presets.at(-1).height, presets.at(-1).subtitles], ['phone', 480, null]);
+    settings.removePreset(presets.at(-1).id);
+    assert.strictEqual(settings.all.presets.length, count);
+    assert.throws(() => settings.addPreset({ name: ' ', kind: 'audio' }), /name/);
+    assert.throws(() => settings.addPreset({ name: 'x', kind: 'audio', audioFormat: 'exe' }), /format/);
+});
