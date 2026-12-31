@@ -8,7 +8,9 @@ const { version } = require('../package.json');
 const { fetchCover, saveCover, writeTags } = require('./covers');
 const logger = require('./logger');
 const { guessTags, findSongs } = require('./metadata');
+const { placeFile, renderName } = require('./names');
 const { Settings } = require('./store');
+const tools = require('./tools');
 const { getVideoId } = require('./url');
 const ytdlp = require('./ytdlp');
 
@@ -27,13 +29,29 @@ function ask(question) {
     });
 }
 
+// Shows how far a download is, always in the same line.
+function showProgress({ name, stage, downloaded, total }) {
+    const percent = downloaded && total ? ` ${Math.floor((downloaded / total) * 100)}%` : '';
+    if (process.stdout.isTTY) process.stdout.write(`\r\x1b[K  ${name ?? stage}${percent}`);
+}
+const endProgress = () => process.stdout.isTTY && process.stdout.write('\r\x1b[K');
+
+async function download(id, options) {
+    const { ok, error, ...result } = await ytdlp.startDownload(id, options, showProgress).done.finally(endProgress);
+    if (!ok) throw new Error(error);
+    return result;
+}
+
 async function save(id) {
-    const { folder, audioFormat, lookup } = settings.all;
+    const { folder, audioFormat, lookup, audioName, videoName } = settings.all;
+    const place = ({ file, resolution }, kind, template, tags) => placeFile(
+        file, path.join(folder, kind), renderName(template, { ...tags, id, resolution }), (existing) => existing.includes(`[${id}]`),
+    );
     const info = await ytdlp.getInfo(id);
     if (info.live) throw new Error('This is a live stream. You can download it once it has ended.');
 
     logger.info(`Video: ${info.title}`);
-    if (!await ytdlp.download(id, { kind: 'video', folder })) throw new Error('The video could not be downloaded');
+    place(await download(id, { kind: 'video', folder }), 'video', videoName, { title: info.title, artist: info.channel });
 
     const guess = guessTags(info);
     const [match] = lookup ? await findSongs(guess, info.duration) : [];
@@ -42,17 +60,16 @@ async function save(id) {
 
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ripflow-'));
     try {
-        const { ok, file, error } = await ytdlp.startDownload(id, {
-            kind: 'audio', folder, audioFormat, name: [tags.artist, tags.title].filter(Boolean).join(' - '),
-        }, () => {}).done;
-        if (!ok) throw new Error(error);
+        const result = await download(id, { kind: 'audio', folder, audioFormat });
         const cover = path.join(temp, 'cover.jpg');
         const hasCover = await fetchCover(tags.cover ?? `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`)
             .then((image) => saveCover(image, cover, { square: true }))
             .then(() => true, () => false);
-        await writeTags(file, tags, hasCover ? cover : null);
+        await writeTags(result.file, tags, hasCover ? cover : null);
+        place(result, 'audio', audioName, tags);
     } finally {
         fs.rmSync(temp, { recursive: true, force: true });
+        ytdlp.cleanUp(id, { kind: 'audio', audioFormat, folder });
     }
     logger.info(`Saved to ${folder}`);
 }
@@ -61,11 +78,10 @@ async function main() {
     process.title = 'Ripflow';
     console.log(`\n\x1b[1;38;5;208m  ~ ripflow\x1b[0m \x1b[2m${version}, by Androidy\x1b[0m\n`);
 
-    if (!ytdlp.hasFfmpeg()) {
-        throw new Error('ffmpeg was not found. Install it (on Windows: winget install Gyan.FFmpeg), then open a new terminal');
-    }
-    if (!ytdlp.isInstalled()) logger.info('First run, downloading yt-dlp...');
-    await ytdlp.install();
+    if (!ytdlp.isInstalled()) logger.info('First run, downloading what is missing...');
+    await tools.install(showProgress);
+    await ytdlp.install(showProgress);
+    endProgress();
 
     for (;;) {
         const url = await ask('Link: ');

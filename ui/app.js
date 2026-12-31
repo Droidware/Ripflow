@@ -9,6 +9,7 @@ let albumArtist = '';  // Comes with a match, isn't shown
 let library = [];
 let settings = null;
 let playing = null;    // The library item in the player
+let active = [];       // Downloads that are waiting or running
 
 // --- Helpers ---
 async function post(action, body = {}) {
@@ -25,7 +26,12 @@ const smaller = (src) => src.replace('/1000x1000bb.', '/200x200bb.').replace('/m
 // Animates from the old to the new layout.
 function animate(change) {
     if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) change();
-    else document.startViewTransition(change).finished.catch(() => {});
+    else {
+        // A new animation skips the one before it, which is fine.
+        const { ready: started, finished } = document.startViewTransition(change);
+        started.catch(() => {});
+        finished.catch(() => {});
+    }
 }
 
 function element(tag, className, text) {
@@ -98,13 +104,20 @@ function updateFind() {
 }
 
 async function find(link) {
-    if (link !== undefined) $('link').value = link;
+    // Several links can be on lines of their own, but the field only has one.
+    if (link !== undefined) $('link').value = link.trim().replace(/\s+/g, ' ');
     if (!ready || searching || !$('link').value.trim()) return;
     $('link-error').textContent = '';
     searching = true;
     updateFind();
     try {
         const info = await post('info', { url: $('link').value });
+        if (info.list) {
+            animate(() => showList(info.list));
+            searching = false;
+            updateFind();
+            return;
+        }
         if (info.live) throw new Error('This is a live stream. You can download it once it has ended.');
         animate(() => showVideo(info));
     } catch (error) {
@@ -142,7 +155,8 @@ document.addEventListener('drop', (event) => {
     event.preventDefault();
     setDragging(0);
     const { dataTransfer } = event;
-    const text = (dataTransfer.getData('text/uri-list') || dataTransfer.getData('text')).split('\n')[0].trim();
+    const text = (dataTransfer.getData('text/uri-list') || dataTransfer.getData('text'))
+        .split('\n').filter((line) => !line.startsWith('#')).join('\n').trim();
     if (!text) return;
     show('get');
     find(text);
@@ -170,6 +184,19 @@ function updateArt() {
     $('stage').dataset.kind = options.kind.value;
     $('art').src = coverUrl(src);
     setBackdrop(smaller(src));
+    renderSaved();
+}
+
+// Whether this was downloaded before, and the file is still there.
+const findSaved = (id, kind) => library.find((item) => item.videoId === id && item.kind === kind && !item.missing);
+const formatOf = (item) => (item.kind === 'video' ? 'a video' : item.file.split('.').pop().toUpperCase());
+
+function renderSaved() {
+    if (!video) return;
+    const saved = findSaved(video.id, options.kind.value);
+    $('saved-note').hidden = !saved;
+    $('saved-note').textContent = saved ? `You already have this as ${formatOf(saved)} in your library.` : '';
+    $('download').textContent = saved ? 'Download again' : 'Download';
 }
 
 function setTags(tags) {
@@ -207,6 +234,8 @@ function showVideo(info) {
     video = info;
     document.body.classList.add('busy');
     $('stage').hidden = false;
+    $('list').hidden = true;
+    $('get-playlist').hidden = !info.playlist;
     $('video-title').textContent = info.title;
     $('channel').textContent = info.channel;
     $('duration').textContent = info.duration ? formatTime(info.duration) : '';
@@ -274,10 +303,104 @@ $('options').addEventListener('submit', async (event) => {
         await post('download', {
             id: video.id, kind: options.kind.value, height: audio ? null : height,
             audioFormat: options.audioFormat.value, tags, cover: audio ? cover : video.thumbnail, duration: video.duration,
+            again: Boolean(findSaved(video.id, options.kind.value)),
         });
+        $('link-error').textContent = '';
     } catch (error) {
         $('link-error').textContent = error.message;
     }
+});
+
+$('get-playlist').addEventListener('click', () => {
+    scrollTo(0, 0);
+    find(`https://www.youtube.com/playlist?list=${video.playlist}`);
+});
+
+// --- Playlists and several links ---
+const listOptions = $('list').elements;
+let entries = [];
+
+function renderEntry(entry) {
+    const row = element('li');
+    const label = element('label', 'check');
+    const box = element('input');
+    box.type = 'checkbox';
+    box.value = entry.id;
+    const name = element('div', 'name');
+    name.append(element('strong', '', entry.title), element('span', '', entry.channel));
+    label.append(box, image(`/cover?src=${encodeURIComponent(`https://i.ytimg.com/vi/${entry.id}/mqdefault.jpg`)}`), name,
+        element('span', 'state'), element('span', 'time', entry.duration ? formatTime(entry.duration) : ''));
+    row.append(label);
+    return row;
+}
+
+const boxes = () => [...$('entries').querySelectorAll('input')];
+
+function updateCount() {
+    const all = boxes();
+    const count = all.filter((box) => box.checked).length;
+    $('list-all').checked = count > 0 && count === all.length;
+    $('list-all').indeterminate = count > 0 && count < all.length;
+    $('list-count').textContent = `${count} of ${all.length} selected`;
+    $('list-download').disabled = !count;
+    $('list-download').textContent = count ? `Download ${count}` : 'Download';
+}
+
+// Marks what is there already. With select, everything else gets selected.
+function renderListState(select) {
+    if ($('list').hidden) return;
+    const kind = listOptions.kind.value;
+    $('list').dataset.kind = kind;
+    for (const box of boxes()) {
+        const queued = active.some((job) => job.videoId === box.value && job.kind === kind);
+        const saved = Boolean(findSaved(box.value, kind));
+        const row = box.closest('li');
+        row.querySelector('.state').textContent = queued ? 'In the queue' : saved ? 'In your library' : '';
+        if (select) box.checked = !queued && !saved;
+    }
+    updateCount();
+}
+
+function showList({ title, entries: found, more }) {
+    entries = found;
+    video = null;
+    document.body.classList.add('busy');
+    $('stage').hidden = true;
+    $('list').hidden = false;
+    $('list-title').textContent = title;
+    $('list-note').hidden = !more;
+    $('list-note').textContent = `This is a long list. Only the first ${found.length} are shown.`;
+    $('entries').replaceChildren(...found.map(renderEntry));
+    listOptions.audioFormat.value = settings.audioFormat;
+    setBackdrop(`https://i.ytimg.com/vi/${found[0].id}/mqdefault.jpg`);
+    renderListState(true);
+}
+
+$('entries').addEventListener('change', updateCount);
+$('list-all').addEventListener('change', () => {
+    for (const box of boxes()) box.checked = $('list-all').checked;
+    updateCount();
+});
+for (const input of listOptions.kind) input.addEventListener('change', () => renderListState(true));
+
+$('list').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const chosen = new Set(boxes().filter((box) => box.checked).map((box) => box.value));
+    const kind = listOptions.kind.value;
+    $('list-download').disabled = true;
+    try {
+        await post('batch', {
+            items: entries.filter((entry) => chosen.has(entry.id)), kind,
+            height: kind === 'video' ? Number(listOptions.height.value) || null : null,
+            audioFormat: listOptions.audioFormat.value,
+        });
+        $('link-error').textContent = '';
+        for (const box of boxes()) box.checked = false;
+        animate(() => { $('list').hidden = true; });
+    } catch (error) {
+        $('link-error').textContent = error.message;
+    }
+    updateCount();
 });
 
 // --- Queue ---
@@ -300,6 +423,7 @@ function describe({ state, error, kind, height, audioFormat, tags, progress }) {
     if (state === 'cancelled') return `${format} · Cancelled`;
     if (state === 'done') return [tags.artist, tags.album, format].filter(Boolean).join(' · ');
     if (!progress) return `${format} · Starting`;
+    if (progress.stage === 'lookup') return `${format} · Finding the details`;
     if (progress.stage === 'processing') return `${format} · Converting`;
     if (progress.stage === 'tagging') return `${format} · Adding cover and details`;
     const parts = [format];
@@ -333,6 +457,7 @@ function renderJob(job) {
         rows.set(job.id, row);
     }
     const progress = progressOf(job);
+    row.querySelector('.name strong').textContent = job.tags.title;
     row.querySelector('.name span').textContent = describe(job);
     row.querySelector('.fill').style.transform = `scaleX(${job.state === 'running' ? progress : 0})`;
     row.querySelector('.percent').textContent = { running: `${Math.floor(progress * 100)}%`, done: 'Saved' }[job.state] ?? '';
@@ -352,15 +477,26 @@ function renderJobs(jobs) {
         row.remove();
         rows.delete(id);
     }
-    jobs.map(renderJob).forEach((row, i) => {
+    // What is running comes first, then what is next, then what has finished.
+    const running = jobs.filter((job) => job.state === 'running');
+    const waiting = jobs.filter((job) => job.state === 'queued').reverse();
+    const finished = jobs.filter((job) => !['running', 'queued'].includes(job.state));
+    [...running, ...waiting, ...finished].map(renderJob).forEach((row, i) => {
         if ($('jobs').children[i] !== row) $('jobs').insertBefore(row, $('jobs').children[i] ?? null);
     });
+    active = [...running, ...waiting];
     $('queue').hidden = !jobs.length;
+    $('queue-count').textContent = active.length ? `${active.length} left` : 'Finished';
+    $('cancel-all').hidden = active.length < 2;
+    $('clear-done').hidden = !finished.length;
+    renderListState();
 
-    const running = jobs.filter((job) => job.state === 'running');
     const average = running.reduce((sum, job) => sum + progressOf(job), 0) / running.length;
     document.title = running.length ? `${Math.floor(average * 100)}% Ripflow` : 'Ripflow';
 }
+
+$('cancel-all').addEventListener('click', () => quietly('cancelAll'));
+$('clear-done').addEventListener('click', () => quietly('clear'));
 
 // --- Library ---
 function renderItem(item) {
@@ -512,6 +648,7 @@ $('theater').addEventListener('close', () => {
 
 // --- Settings ---
 const form = $('settings-form').elements;
+const TEXTS = ['folder', 'audioName', 'videoName'];
 
 function applySettings(next) {
     if (!settings) setVolume(next.volume);
@@ -524,21 +661,25 @@ function applySettings(next) {
     $('open-folder').title = next.folder;
     form.theme.value = next.theme;
     form.lookup.checked = next.lookup;
-    if (document.activeElement !== form.folder) form.folder.value = next.folder;
+    for (const name of ['notify', 'tray', 'updates']) form[name].checked = next[name];
+    for (const name of TEXTS) if (document.activeElement !== form[name]) form[name].value = next[name];
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applySettings(settings));
 
 $('open-settings').addEventListener('click', () => {
     $('settings-error').textContent = '';
-    form.folder.value = settings.folder;
+    for (const name of TEXTS) form[name].value = settings[name];
     $('settings').showModal();
 });
 for (const input of form.theme) input.addEventListener('change', () => quietly('settings', { theme: input.value }));
-form.lookup.addEventListener('change', () => quietly('settings', { lookup: form.lookup.checked }));
+for (const name of ['lookup', 'notify', 'tray', 'updates']) {
+    form[name].addEventListener('change', () => quietly('settings', { [name]: form[name].checked }));
+}
 $('settings-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     try {
-        if (form.folder.value !== settings.folder) await post('settings', { folder: form.folder.value });
+        const changes = Object.fromEntries(TEXTS.filter((name) => form[name].value !== settings[name]).map((name) => [name, form[name].value]));
+        if (Object.keys(changes).length) await post('settings', changes);
         $('settings').close();
     } catch (error) {
         $('settings-error').textContent = error.message;
@@ -553,10 +694,12 @@ for (const dialog of document.querySelectorAll('dialog')) {
 }
 
 // --- Setup ---
-function renderSetup({ state, message }) {
+function renderSetup({ state, message, progress }) {
+    const { name, downloaded, total } = progress ?? {};
     const [title, text] = {
-        working: ['Getting ready', 'The first start downloads yt-dlp, which takes a moment.'],
-        ffmpeg: ['ffmpeg is missing', 'Install it with "winget install Gyan.FFmpeg", then restart Ripflow.'],
+        working: ['Getting ready', progress
+            ? `Downloading ${name}, ${formatSize(downloaded)}${total ? ` of ${formatSize(total)}` : ''}`
+            : 'The first start downloads what Ripflow needs, which takes a moment.'],
         error: ['Setup did not finish', message],
         ready: ['', ''],
     }[state];
@@ -569,18 +712,61 @@ function renderSetup({ state, message }) {
 }
 $('setup-retry').addEventListener('click', () => quietly('setup'));
 
+// --- Updates ---
+let current = null; // The version this page came with
+let restarting = false;
+
+function renderUpdate(update) {
+    $('update').hidden = !update;
+    $('update-title').textContent = `Ripflow ${update} is ready`;
+    $('update-text').textContent = active.length ? 'Restart once your downloads have finished.' : 'It will be used from the next start.';
+    $('update-restart').disabled = active.length > 0 || restarting;
+}
+$('update-restart').addEventListener('click', async () => {
+    restarting = true;
+    $('update-restart').disabled = true;
+    try {
+        await post('restart');
+        $('update-text').textContent = 'Restarting…';
+    } catch {
+        restarting = false;
+    }
+});
+
+// Notifications are only shown while the window isn't used.
+const sendFocus = () => quietly('focus', { focused: document.hasFocus() });
+addEventListener('focus', sendFocus);
+addEventListener('blur', sendFocus);
+
 // --- Live updates ---
 const events = new EventSource('/events');
 const on = (topic, handler) => events.addEventListener(topic, ({ data }) => handler(JSON.parse(data)));
-events.onopen = () => { $('offline').hidden = true; };
-events.onerror = () => { $('offline').hidden = false; };
-on('state', ({ version, setup, jobs }) => {
+events.onopen = () => {
+    $('offline').hidden = true;
+    sendFocus();
+};
+events.onerror = () => {
+    if (!restarting) $('offline').hidden = false;
+    // In case the new version doesn't start
+    else setTimeout(() => { $('offline').hidden = events.readyState === EventSource.OPEN; }, 20_000);
+};
+on('quit', () => close());
+on('state', ({ version, setup, update, tray, updates, jobs }) => {
+    current ??= version;
+    if (version !== current) {
+        location.reload();
+        return;
+    }
+    for (const row of document.querySelectorAll('[data-needs]')) row.hidden = !{ tray, updates }[row.dataset.needs];
     $('version').textContent = `Ripflow ${version}`;
     renderSetup(setup);
     renderJobs(jobs);
+    renderUpdate(update);
 });
 on('settings', applySettings);
 on('library', (items) => {
     library = items;
     renderLibrary();
+    renderSaved();
+    renderListState();
 });

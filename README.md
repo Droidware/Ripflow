@@ -14,8 +14,9 @@ Save YouTube videos and songs, with proper tags and cover art.
 
 - **Finds the song details for you.** Title, artist, album, year, track number, genre and cover are filled in automatically. Pick another release or edit any field, and it's all saved inside the MP3 or M4A.
 - **Downloads video in any quality YouTube has**, up to 4K and beyond, as MP4.
-- **Keeps a library** of everything you saved, with search and a built-in player.
-- **Stays out of your way.** Paste or drop a link anywhere in the window. Two downloads run at once and the rest wait in line.
+- **Takes playlists and many links at once.** Pick what you want from the list, and each song still gets its own details.
+- **Keeps a library** of everything you saved, with search and a built-in player. It tells you when you already have something.
+- **Stays out of your way.** Paste or drop a link anywhere in the window. Two downloads run at once and the rest wait in line. You get a notification when they are done (on Windows).
 
 ## Screenshots
 
@@ -33,22 +34,19 @@ Save YouTube videos and songs, with proper tags and cover art.
 
 ## Getting started
 
-You need two things:
+**On Windows**, download `Ripflow.exe` from the [latest release](https://github.com/Droidware/Ripflow/releases/latest), put it in a folder of its own and open it. There is nothing else to install. Windows may warn you about an unknown publisher, because the file isn't signed. Choose **More info**, then **Run anyway**.
 
-- [Node.js](https://nodejs.org) 22 or newer
-- [ffmpeg](https://ffmpeg.org) on your PATH. On Windows: `winget install Gyan.FFmpeg`
+The first start takes a moment, because it downloads what is missing: [yt-dlp](https://github.com/yt-dlp/yt-dlp), which does the actual downloading, [ffmpeg](https://ffmpeg.org) and [Deno](https://deno.com). ffmpeg and Node.js or Deno are only downloaded if you don't have them. After that, Ripflow keeps itself up to date.
 
-**On Windows**, download `Ripflow.exe` from the [latest release](https://github.com/Droidware/ytdl-v2/releases/latest), put it in a folder of its own and open it. Windows may warn you about an unknown publisher, because the file isn't signed. Choose **More info**, then **Run anyway**.
-
-**To run it from the code**, download this project and run this in its folder:
+**To run it from the code**, you need [Node.js](https://nodejs.org) 22 or newer, and ffmpeg if you're not on Windows. Download this project and run this in its folder:
 
 ```
 npm start
 ```
 
-There is no `npm install` step. The first start takes a moment, because it downloads [yt-dlp](https://github.com/yt-dlp/yt-dlp), which does the actual downloading.
+There is no `npm install` step.
 
-Ripflow opens in its own window using Edge or Chrome on Windows, and in your default browser everywhere else. Closing the window quits it once any running downloads have finished.
+Ripflow opens in its own window using Edge or Chrome on Windows, and in your default browser everywhere else. Closing the window quits it once any running downloads have finished. On Windows it has an icon next to the clock, and you can choose in the settings to keep it running there.
 
 ### Build a Windows .exe
 
@@ -57,7 +55,7 @@ npm install
 npm run build
 ```
 
-This creates `build/Ripflow.exe`. Computers that run it still need ffmpeg, and Node.js or [Deno](https://deno.com).
+This creates `build/Ripflow.exe`.
 
 ### Use it in the terminal
 
@@ -73,6 +71,14 @@ This version saves both the video and the song for each link.
 <summary><strong>Where are my files?</strong></summary>
 
 In `Downloads/audio` and `Downloads/video`, next to the .exe or in the project folder. You can choose another folder in the settings. The library and settings are in `data`.
+</details>
+
+<details>
+<summary><strong>Can I change the file names?</strong></summary>
+
+Yes, in the settings. Fields like `{artist}` and `{title}` are filled in for each download, and a `/` makes a folder. `{artist}/{album}/{track} {title}` gives you `Queen/A Night at the Opera/11 Bohemian Rhapsody.mp3`, for example. If a different file already has that name, the new one gets a number.
+
+Songs can use `{title}`, `{artist}`, `{album}`, `{albumArtist}`, `{year}`, `{track}`, `{genre}` and `{id}`. Videos can use `{title}`, `{artist}`, `{id}` and `{resolution}`.
 </details>
 
 <details>
@@ -96,7 +102,7 @@ YouTube changes often. Ripflow checks for a newer yt-dlp and tries again by itse
 <details>
 <summary><strong>What is sent over the internet?</strong></summary>
 
-Your links go to YouTube. The title and artist go to Apple's public music search to find the song details, which you can turn off in the settings. Ripflow itself runs only on your computer.
+Your links go to YouTube. The title and artist go to Apple's public music search to find the song details, which you can turn off in the settings. On Windows, the .exe asks GitHub for new versions of Ripflow, which you can turn off too. yt-dlp, ffmpeg and Deno are downloaded from GitHub. Ripflow itself runs only on your computer.
 </details>
 
 ## Development

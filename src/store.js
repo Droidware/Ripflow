@@ -1,9 +1,22 @@
 const fs = require('node:fs');
 const path = require('node:path');
+
+const { checkTemplate, DEFAULT_NAMES } = require('./names');
 const { BASE, DATA_DIR } = require('./paths');
 
 const COVERS_DIR = path.join(DATA_DIR, 'covers');
-const DEFAULTS = { folder: 'Downloads', theme: 'system', audioFormat: 'mp3', lookup: true, volume: 1 };
+const DEFAULTS = {
+    folder: 'Downloads',
+    theme: 'system',
+    audioFormat: 'mp3',
+    lookup: true,
+    volume: 1,
+    audioName: DEFAULT_NAMES.audio,
+    videoName: DEFAULT_NAMES.video,
+    updates: true,
+    notify: true,
+    tray: false,
+};
 
 function read(name, fallback) {
     const file = path.join(DATA_DIR, name);
@@ -51,7 +64,16 @@ class Settings {
             if (!(changes.volume >= 0 && changes.volume <= 1)) throw new Error('Unknown volume');
             next.volume = Number(changes.volume);
         }
-        if (changes.lookup !== undefined) next.lookup = Boolean(changes.lookup);
+        for (const name of ['lookup', 'updates', 'notify', 'tray']) {
+            if (changes[name] !== undefined) next[name] = Boolean(changes[name]);
+        }
+        for (const kind of ['audio', 'video']) {
+            if (changes[`${kind}Name`] === undefined) continue;
+            // An empty field brings back the usual name.
+            const template = String(changes[`${kind}Name`]).trim() || DEFAULT_NAMES[kind];
+            checkTemplate(kind, template);
+            next[`${kind}Name`] = template;
+        }
         if (changes.folder !== undefined) {
             const folder = String(changes.folder).trim();
             if (!path.isAbsolute(folder)) throw new Error('Enter a full path, like C:\\Users\\You\\Music');
@@ -77,6 +99,15 @@ class Library {
 
     find(id) {
         return this.#items.find((item) => item.id === id);
+    }
+
+    findFile(file) {
+        return this.#items.find((item) => item.file === file);
+    }
+
+    // Finds what was already downloaded from a video, if the file is still there.
+    findSaved(videoId, kind) {
+        return this.#items.find((item) => item.videoId === videoId && item.kind === kind && fs.existsSync(item.file));
     }
 
     coverPath(id) {

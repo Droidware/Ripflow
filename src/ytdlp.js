@@ -1,11 +1,11 @@
 const { spawn, spawnSync } = require('node:child_process');
-const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
-const { isSea } = require('node:sea');
 
+const { downloadFile, readText } = require('./fetch');
 const { BIN_DIR } = require('./paths');
+const tools = require('./tools');
 
 const RELEASE = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download';
 const ASSETS = {
@@ -19,45 +19,24 @@ const ASSETS = {
 
 const BINARY = path.join(BIN_DIR, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
 
-// yt-dlp needs a JavaScript runtime to solve YouTube's challenges. The built .exe
-// can't act as one, so it has to use a Node.js (or Deno) installed on the system.
-const JS_RUNTIME = isSea() ? 'node' : `node:${process.execPath}`;
-
-async function get(url) {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Could not download ${url} (HTTP ${res.status})`);
-    return Buffer.from(await res.arrayBuffer());
-}
-
 const isInstalled = () => fs.existsSync(BINARY);
 
 // Downloads yt-dlp on first run and checks it against the published checksum.
-async function install() {
+async function install(onProgress = () => {}) {
     if (isInstalled()) return;
 
     const asset = ASSETS[`${process.platform}-${process.arch}`];
     if (!asset) throw new Error(`Unsupported system: ${process.platform} ${process.arch}`);
 
-    const [binary, sums] = await Promise.all([get(`${RELEASE}/${asset}`), get(`${RELEASE}/SHA2-256SUMS`)]);
-    const expected = sums.toString().split('\n').map((line) => line.trim().split(/\s+/))
-        .find(([, name]) => name === asset)?.[0];
-    const actual = createHash('sha256').update(binary).digest('hex');
-    if (actual !== expected) throw new Error('The yt-dlp download failed its checksum, please try again');
-
     fs.mkdirSync(BIN_DIR, { recursive: true });
-    fs.writeFileSync(`${BINARY}.tmp`, binary, { mode: 0o755 });
-    fs.renameSync(`${BINARY}.tmp`, BINARY);
-}
-
-function run(args) {
-    return new Promise((resolve, reject) => {
-        const child = spawn(BINARY, args, { stdio: ['ignore', 'inherit', 'inherit'] });
-        child.on('error', reject);
-        child.on('close', (code) => resolve(code === 0));
+    await downloadFile(`${RELEASE}/${asset}`, BINARY, {
+        checksum: tools.findChecksum(await readText(`${RELEASE}/SHA2-256SUMS`), asset),
+        mode: 0o755,
+        onProgress: (progress) => onProgress({ name: 'yt-dlp', ...progress }),
     });
 }
 
-// Like run(), but hands each line of output to the callbacks instead of the terminal.
+// Runs yt-dlp and hands each line of its output to the callbacks.
 function runPiped(args, { onStdout, onStderr }) {
     const child = spawn(BINARY, ['--encoding', 'utf-8', ...args], {
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -93,34 +72,26 @@ async function update() {
     return version() !== before;
 }
 
-function hasFfmpeg() {
-    return spawnSync('ffmpeg', ['-version'], { windowsHide: true }).status === 0;
-}
-
-const COMMON = ['--ignore-config', '--js-runtimes', JS_RUNTIME, '--no-playlist'];
+const common = () => ['--ignore-config', ...tools.ytdlpArgs(), '--no-playlist'];
 const link = (id) => ['--', `https://www.youtube.com/watch?v=${id}`];
 const errorText = (line) => line.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?([\w-]{11}:\s*)?/, '');
 
-// Turns text into something that can be used in a file name, also inside a yt-dlp template.
-function safeName(text) {
-    const name = text.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 150).replace(/[. ]+$/, '');
-    return name.replace(/%/g, '%%');
-}
+// Every download gets a name of its own while it's not finished, so that two of them can never
+// get in each other's way, and one that failed can continue where it stopped.
+const workName = (id, { kind, height, audioFormat }) => `${id}-${kind === 'audio' ? audioFormat : height ?? 'best'}`;
+const workFolder = (folder) => path.join(folder, '.ripflow');
 
 // Without a height this picks the best quality there is. Up to 1080p it prefers H.264,
 // which plays everywhere. YouTube only offers higher resolutions in newer formats.
-function downloadArgs(id, { kind, height, folder, audioFormat = 'mp3', name }) {
-    const base = (name && safeName(name)) || '%(title).150B';
-    const output = (file) => ['--output', path.join(folder.replace(/%/g, '%%'), kind, `${file}.%(ext)s`)];
+function downloadArgs(id, options) {
+    const { kind, height, audioFormat, folder } = options;
     const format = kind === 'audio' ? [
-        ...output(`${base} [%(id)s]`),
         // M4A can be saved exactly as YouTube has it, without converting.
         '--format', audioFormat === 'm4a' ? 'ba[acodec^=mp4a]/ba/b' : 'ba/b',
         '--extract-audio',
         '--audio-format', audioFormat,
         '--audio-quality', '0',
     ] : [
-        ...output(`${base} [%(id)s] %(resolution)s`),
         '--format', 'bv*+ba/b',
         '--format-sort', !height ? 'res,fps,ext:mp4:m4a'
             : height <= 1080 ? `res:${height},fps,vcodec:h264,ext:mp4:m4a`
@@ -128,16 +99,29 @@ function downloadArgs(id, { kind, height, folder, audioFormat = 'mp3', name }) {
         '--merge-output-format', 'mp4',
         '--remux-video', 'mp4',
     ];
-    return [...COMMON, '--windows-filenames', '--quiet', '--progress', ...format];
+    return [
+        ...common(), '--quiet', '--progress', ...format,
+        '--output', path.join(workFolder(folder).replace(/%/g, '%%'), `${workName(id, options)}.%(ext)s`),
+    ];
 }
 
-// Downloads with yt-dlp's own progress bar, for the terminal.
-const download = (id, options) => run([...downloadArgs(id, options), ...link(id)]);
+// Removes what a download has left behind.
+function cleanUp(id, options) {
+    const folder = workFolder(options.folder);
+    try {
+        for (const file of fs.readdirSync(folder)) {
+            if (file.startsWith(`${workName(id, options)}.`)) fs.rmSync(path.join(folder, file), { force: true });
+        }
+        fs.rmdirSync(folder); // Only works if nothing else is in there
+    } catch { /* There is nothing to remove, or it's still needed */ }
+}
 
 // Downloads in the background. onProgress gets { stage, downloaded, total, speed, eta }.
+// Resolves to { ok, file, resolution, error }, the file still has to be moved to its place.
 function startDownload(id, options, onProgress) {
     const number = (text) => (Number.isFinite(Number(text)) ? Number(text) : null);
     let file = null;
+    let resolution = '';
     let error = null;
 
     const { done, cancel } = runPiped([
@@ -145,11 +129,15 @@ function startDownload(id, options, onProgress) {
         '--newline',
         '--progress-template', 'download:@P %(info.vcodec)s|%(progress.downloaded_bytes)s|%(progress.total_bytes,progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
         '--progress-template', 'postprocess:@M',
-        '--print', 'after_move:@F %(filepath)s',
+        '--print', 'after_move:@F %(resolution)s|%(filepath)s',
         ...link(id),
     ], {
         onStdout(line) {
-            if (line.startsWith('@F ')) file = line.slice(3);
+            if (line.startsWith('@F ')) {
+                const at = line.indexOf('|');
+                resolution = line.slice(3, at);
+                file = line.slice(at + 1);
+            }
             if (!line.startsWith('@P ')) return;
             const [vcodec, downloaded, total, speed, eta] = line.slice(3).split('|');
             onProgress({
@@ -168,21 +156,24 @@ function startDownload(id, options, onProgress) {
 
     return {
         cancel,
-        done: done.then((ok) => ({ ok, file, error: ok ? null : error ?? 'The download failed' })),
+        done: done.then((ok) => ({ ok, file, resolution, error: ok ? null : error ?? 'The download failed' })),
     };
+}
+
+async function readJson(args, failure) {
+    let json = '';
+    let error = null;
+    const ok = await runPiped(args, {
+        onStdout(line) { json += line; },
+        onStderr(line) { if (line.startsWith('ERROR:')) error = errorText(line); },
+    }).done;
+    if (!ok) throw new Error(error ?? failure);
+    return JSON.parse(json);
 }
 
 // Looks up a video without downloading it.
 async function getInfo(id) {
-    let json = '';
-    let error = null;
-    const ok = await runPiped([...COMMON, '--dump-json', ...link(id)], {
-        onStdout(line) { json += line; },
-        onStderr(line) { if (line.startsWith('ERROR:')) error = errorText(line); },
-    }).done;
-    if (!ok) throw new Error(error ?? 'Could not read this video');
-
-    const info = JSON.parse(json);
+    const info = await readJson([...common(), '--dump-json', ...link(id)], 'Could not read this video');
     // The short side is what people call "1080p", also for vertical videos.
     const heights = info.formats
         .filter((format) => format.vcodec && format.vcodec !== 'none' && format.width && format.height)
@@ -202,4 +193,21 @@ async function getInfo(id) {
     };
 }
 
-module.exports = { isInstalled, install, update, hasFfmpeg, download, startDownload, getInfo, safeName };
+// Lists the videos of a playlist, without looking at each of them.
+async function getPlaylist(id, limit) {
+    const { title, entries } = await readJson([
+        ...common(), '--flat-playlist', '--dump-single-json', '--playlist-end', String(limit),
+        '--', `https://www.youtube.com/playlist?list=${id}`,
+    ], 'Could not read this playlist');
+    return {
+        title: title ?? 'Playlist',
+        entries: (entries ?? [])
+            // Private and deleted videos are listed, but have no channel.
+            .filter((entry) => entry?.title && (entry.channel ?? entry.uploader))
+            .map((entry) => ({
+                id: entry.id, title: entry.title, channel: entry.channel ?? entry.uploader, duration: entry.duration ?? null,
+            })),
+    };
+}
+
+module.exports = { isInstalled, install, update, startDownload, cleanUp, getInfo, getPlaylist };

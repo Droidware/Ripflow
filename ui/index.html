@@ -42,6 +42,12 @@
             <button id="setup-retry" type="button">Try again</button>
         </section>
 
+        <section id="update" role="status" hidden>
+            <strong id="update-title"></strong>
+            <span id="update-text"></span>
+            <button id="update-restart" type="button">Restart now</button>
+        </section>
+
         <!-- Get -->
         <div id="view-get" class="view">
             <form id="link-form">
@@ -52,7 +58,7 @@
                     <button id="find" class="primary" type="submit">Find</button>
                 </div>
                 <p id="link-error" class="error" role="alert"></p>
-                <p id="link-hint">Ctrl+V works anywhere in this window. You can also drop a link here.</p>
+                <p id="link-hint">Ctrl+V works anywhere in this window. Playlists and several links at once work too.</p>
             </form>
 
             <section id="stage" aria-label="Selected video" data-kind="audio" hidden>
@@ -89,6 +95,11 @@
                         <div id="qualities" class="chips" role="radiogroup" aria-label="Quality"></div>
                     </div>
 
+                    <div id="notes">
+                        <p id="saved-note" hidden></p>
+                        <button id="get-playlist" class="link" type="button" hidden>Show the whole playlist</button>
+                    </div>
+
                     <div class="actions">
                         <div id="formats" class="chips" role="radiogroup" aria-label="Audio format">
                             <label title="Plays everywhere"><input type="radio" name="audioFormat" value="mp3"><span>MP3</span></label>
@@ -99,7 +110,40 @@
                 </form>
             </section>
 
-            <section id="queue" aria-label="Downloads" hidden><ul id="jobs"></ul></section>
+            <form id="list" aria-labelledby="list-title" data-kind="audio" hidden>
+                <div class="list-head">
+                    <h2 id="list-title"></h2>
+                    <label class="check"><input id="list-all" type="checkbox"><span id="list-count"></span></label>
+                </div>
+                <p id="list-note" hidden></p>
+                <ul id="entries"></ul>
+                <div class="list-actions">
+                    <div class="switch" role="radiogroup" aria-label="Save as">
+                        <label><input type="radio" name="kind" value="audio" checked><span>Songs</span></label>
+                        <label><input type="radio" name="kind" value="video"><span>Videos</span></label>
+                    </div>
+                    <div class="chips for-audio" role="radiogroup" aria-label="Audio format">
+                        <label title="Plays everywhere"><input type="radio" name="audioFormat" value="mp3"><span>MP3</span></label>
+                        <label title="Original sound, not converted"><input type="radio" name="audioFormat" value="m4a"><span>M4A</span></label>
+                    </div>
+                    <div class="chips for-video" role="radiogroup" aria-label="Highest quality">
+                        <label><input type="radio" name="height" value="" checked><span>Best</span></label>
+                        <label><input type="radio" name="height" value="1080"><span>1080p</span></label>
+                        <label><input type="radio" name="height" value="720"><span>720p</span></label>
+                        <label><input type="radio" name="height" value="480"><span>480p</span></label>
+                    </div>
+                    <button id="list-download" class="primary" type="submit">Download</button>
+                </div>
+            </form>
+
+            <section id="queue" aria-label="Downloads" hidden>
+                <div class="queue-head">
+                    <span id="queue-count"></span>
+                    <button id="cancel-all" class="link" type="button">Cancel all</button>
+                    <button id="clear-done" class="link" type="button">Clear finished</button>
+                </div>
+                <ul id="jobs"></ul>
+            </section>
         </div>
 
         <!-- Library -->
@@ -144,6 +188,8 @@
         <form id="settings-form" method="dialog">
             <h2 id="settings-title">Settings</h2>
             <label class="row column"><span>Save downloads in</span><input name="folder" spellcheck="false" autocomplete="off"></label>
+            <label class="row column"><span>Name songs<small>Can use {title}, {artist}, {album}, {albumArtist}, {year}, {track}, {genre} and {id}. A / makes a folder.</small></span><input name="audioName" spellcheck="false" autocomplete="off"></label>
+            <label class="row column"><span>Name videos<small>Can use {title}, {artist}, {id} and {resolution}.</small></span><input name="videoName" spellcheck="false" autocomplete="off"></label>
             <p id="settings-error" class="error" role="alert"></p>
             <div class="row">
                 <span>Appearance</span>
@@ -156,6 +202,18 @@
             <label class="row">
                 <span>Look up songs<small>Sends the title and artist to Apple Music to find the album, year, genre and cover.</small></span>
                 <input type="checkbox" role="switch" name="lookup">
+            </label>
+            <label class="row" data-needs="tray">
+                <span>Notifications<small>Tells you when downloads have finished while you use something else.</small></span>
+                <input type="checkbox" role="switch" name="notify">
+            </label>
+            <label class="row" data-needs="tray">
+                <span>Keep running in the tray<small>Closing the window doesn't quit Ripflow. Use the icon next to the clock.</small></span>
+                <input type="checkbox" role="switch" name="tray">
+            </label>
+            <label class="row" data-needs="updates">
+                <span>Update Ripflow automatically<small>Downloads new versions from GitHub.</small></span>
+                <input type="checkbox" role="switch" name="updates">
             </label>
             <footer><span id="version"></span><button class="primary" type="submit">Done</button></footer>
         </form>

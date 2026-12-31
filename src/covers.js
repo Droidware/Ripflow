@@ -2,6 +2,8 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { ffmpegPath } = require('./tools');
+
 const MAX_SIZE = 10_000_000;
 const cache = new Map();
 
@@ -30,7 +32,7 @@ async function fetchCover(address) {
 
 function ffmpeg(args, input) {
     return new Promise((resolve, reject) => {
-        const child = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], {
+        const child = spawn(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-y', ...args], {
             stdio: ['pipe', 'ignore', 'pipe'],
             windowsHide: true,
         });
