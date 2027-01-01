@@ -1,5 +1,5 @@
 // The app itself: its window, the icons in the taskbar and tray, and everything else from the system.
-const { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, shell, Tray } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, shell, Tray } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -8,9 +8,10 @@ const { version } = require('../package.json');
 const { createCore } = require('./core');
 const legacy = require('./legacy');
 const logger = require('./logger');
+const { AUDIO, VIDEO } = require('./media');
 const { DATA_DIR } = require('./paths');
 const { read, write } = require('./store');
-const { parseLinks } = require('./url');
+const { findMediaSite } = require('./url');
 
 const MAC = process.platform === 'darwin';
 const UI = path.join(__dirname, '../ui');
@@ -72,6 +73,7 @@ function openWindow() {
         checkIdle();
     });
     window.on('focus', checkClipboard);
+    window.on('focus', () => core.checkNetwork());
     updateTray();
 }
 
@@ -83,7 +85,7 @@ function openLink(link) {
 
 // Without a window, Ripflow ends once there is nothing left to download, unless it should stay in the tray.
 function checkIdle() {
-    if (!window && !quitting && !core.jobs.active && !core.settings.all.tray) app.quit();
+    if (!window && !quitting && !core.jobs.active && !core.converter.active && !core.settings.all.tray) app.quit();
 }
 
 // --- Tray, notifications and progress ---
@@ -161,10 +163,10 @@ function checkClipboard() {
     const first = lastClipboard === null;
     if (text === lastClipboard) return;
     lastClipboard = text;
-    const { videos, playlists } = parseLinks(text);
-    if (first || !videos.length && !playlists.length) return;
-    send('clipboard', text);
-    notify('YouTube link copied', 'Click to open it in Ripflow.', () => openLink(text));
+    const site = findMediaSite(text);
+    if (first || !site) return;
+    send('clipboard', { text, site });
+    notify(`${site} link copied`, 'Click to open it in Ripflow.', () => openLink(text));
 }
 
 // --- What the core needs from the system ---
@@ -210,10 +212,15 @@ const windowApi = {
         return { link };
     },
     playing: ({ title }) => window?.setTitle(title ? `${title} – Ripflow` : 'Ripflow'),
-    async chooseFolder() {
-        const { dialog } = require('electron');
-        const { filePaths } = await dialog.showOpenDialog(window, { properties: ['openDirectory', 'createDirectory'], defaultPath: core.settings.folder });
+    async chooseFolder({ start = core.settings.folder } = {}) {
+        const { filePaths } = await dialog.showOpenDialog(window, { properties: ['openDirectory', 'createDirectory'], defaultPath: start ?? undefined });
         return { folder: filePaths[0] ?? null };
+    },
+    async chooseFiles() {
+        const { filePaths } = await dialog.showOpenDialog(window, {
+            properties: ['openFile', 'multiSelections'], filters: [{ name: 'Songs and videos', extensions: [...AUDIO, ...VIDEO].map((name) => name.slice(1)) }],
+        });
+        return { paths: filePaths };
     },
 };
 
@@ -249,7 +256,7 @@ function start() {
     app.on('window-all-closed', () => {}); // See checkIdle
     app.on('before-quit', () => {
         quitting = true;
-        core?.jobs.close();
+        core?.close();
         tray?.destroy();
     });
     if (!MAC) app.setAppUserModelId(process.execPath);
@@ -264,6 +271,7 @@ function start() {
         nativeTheme.on('updated', () => { if (!MAC) window?.setTitleBarOverlay(titleBar()); });
         applySettings();
         followJobs();
+        core.converter.on('change', () => { if (!core.converter.active) setTimeout(checkIdle, 1000); });
         core.start();
         openWindow();
         setInterval(checkClipboard, 1000);

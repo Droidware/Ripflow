@@ -105,4 +105,4 @@ async function findSongs(tags, duration) {
     }
 }
 
-module.exports = { cleanTitle, guessTags, rank, toSong, findSongs };
+module.exports = { similarity, cleanTitle, guessTags, rank, toSong, findSongs };

@@ -4,7 +4,7 @@
 
 # Ripflow
 
-Save YouTube videos and songs, with proper tags and cover art.
+Save songs, videos and podcasts from YouTube, Spotify links, SoundCloud and many other sites, and keep them in one library.
 
 <img src="docs/song.webp" alt="A song in Ripflow, with its album cover, title, artist, album, year, track and genre filled in" width="840">
 
@@ -14,23 +14,43 @@ Save YouTube videos and songs, with proper tags and cover art.
 
 **Downloading**
 
+- **Takes links from many sites.** YouTube, SoundCloud, Bandcamp, the Internet Archive, direct links to files and [many more](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). You can also just search for a song by its name.
+- **Understands Spotify links** to songs, albums and playlists, and finds the same recordings on YouTube. [How that works](#how-does-spotify-work)
 - **Finds the song details for you.** Title, artist, album, year, track number, genre and cover are filled in and saved inside the MP3 or M4A. Pick another release, edit any field, or use a picture of your own as the cover.
-- **Downloads video in any quality YouTube has**, up to 4K and beyond, as MP4. Subtitles can be put inside the video, and saved as an .srt file too.
+- **Downloads video in any quality there is**, up to 4K and beyond, as MP4. Subtitles can be put inside the video, and saved as an .srt file too.
 - **Saves only a part** of a song or video, if that's all you need.
-- **Takes playlists and many links at once.** Each song still gets its own details.
+- **Takes playlists, albums and many links at once.** Each song still gets its own details, and Ripflow can make a playlist from them.
 - **Lets you stay in control.** Pause, resume and reorder downloads, limit their speed, and retry them from the history. The queue continues after a restart.
 - **Remembers your favorite choices** as presets.
 
+**Podcasts**
+
+- **Finds and follows podcasts.** Search by name, or paste a link to Apple Podcasts or to a feed.
+- **Downloads new episodes by itself** if you want. Long episodes continue where you stopped.
+
+**Your library**
+
+- **Adds what you already have.** Choose files or folders, or drop them into the window. They stay where they are.
+- **Watches folders**, so that new songs and videos in them show up by themselves.
+- **Makes playlists** of your own, with songs and videos from anywhere in the library.
+- **Changes many at once.** Select several to set their album, artist, year, genre or cover, number the tracks, or fill in what is missing.
+- **Converts** to MP3, M4A, Opus, OGG, FLAC, WAV, MP4 and MKV. The originals are never touched.
+- **Works with network drives**, for your downloads and your library. If a drive is away for a while, nothing is lost from the library.
+
 **Listening**
 
-- **Keeps a library** with artists and albums, as a grid or a list. You can change the details of a song or video at any time.
+- **Sorts by artists and albums**, as a grid or a list. You can change the details of a song or video at any time.
 - **Has a player** with a queue, shuffle and repeat. Click on it to see it in full.
 - **Takes its colors from the artwork**, in a light and a dark theme.
 - **Shows what uses your storage**, and removes what you don't need anymore.
 
-Paste or drop a link anywhere in the window to start. Ripflow can also notice YouTube links you copy, if you turn that on in the settings. Press `?` to see all keyboard shortcuts.
+Paste or drop a link anywhere in the window to start. Ripflow can also notice links to music and videos you copy, if you turn that on in the settings. Press `?` to see all keyboard shortcuts.
 
 ## Screenshots
+
+**Start:** paste a link, or search for something
+
+<img src="docs/start.webp" alt="The start page of Ripflow with one large field for links and searches" width="840">
 
 **Library:** everything you saved, with the player at the bottom
 
@@ -47,6 +67,14 @@ Paste or drop a link anywhere in the window to start. Ripflow can also notice Yo
 **Downloads:** pause, reorder or limit them
 
 <img src="docs/downloads.webp" alt="Four downloads in Ripflow, two of them running, one waiting and one paused" width="840">
+
+**Playlists:** in the order you like
+
+<img src="docs/playlist.webp" alt="A playlist in Ripflow with its songs and a cover made of four others" width="840">
+
+**Converter:** choose files and a format
+
+<img src="docs/convert.webp" alt="Four songs in the converter with a choice of formats and qualities" width="840">
 
 **Artists:** here in the light theme
 
@@ -87,14 +115,20 @@ This creates `build/Ripflow.exe` on Windows, and `build/Ripflow.app` on a Mac.
 npm run cli
 ```
 
-This version saves both the video and the song for each link.
+This version saves both the video and the song for each link. Lists and podcasts only work in the app.
 
 ## Questions
+
+### How does Spotify work?
+
+Spotify protects its sound against copying, and Ripflow doesn't get around that. It reads what Spotify shows publicly: title, artist, album and cover. Then it looks for the same recording on YouTube and saves that one. This is right most of the time. For a single song you can see which video was chosen, and take another one. If nothing seems to be the same recording, Ripflow says so instead of saving the wrong song.
+
+There is no need for a Spotify account. Private playlists don't work, and Spotify only shows the first 100 songs of a playlist. Podcasts from Spotify don't work either, but most of them can be found under **Podcasts**.
 
 <details>
 <summary><strong>Where are my files?</strong></summary>
 
-In `Downloads/audio` and `Downloads/video`, next to the .exe or in the project folder. You can choose another folder in the settings. The library and settings are in `data`. The .exe unpacks the app into `app`, which you can delete while Ripflow is closed: it comes back at the next start.
+In `Downloads/audio`, `Downloads/video` and `Downloads/podcasts`, next to the .exe or in the project folder. You can choose another folder in the settings. The library and settings are in `data`. The .exe unpacks the app into `app`, which you can delete while Ripflow is closed: it comes back at the next start.
 
 On a Mac, your files are in `Ripflow` in your Downloads folder. The library and settings are in `~/Library/Application Support/Ripflow`.
 </details>
@@ -110,7 +144,7 @@ Songs can use `{title}`, `{artist}`, `{album}`, `{albumArtist}`, `{year}`, `{tra
 <details>
 <summary><strong>MP3 or M4A?</strong></summary>
 
-MP3 plays everywhere. M4A usually keeps the sound exactly as YouTube has it, without converting it again.
+MP3 plays everywhere. M4A usually keeps the sound exactly as YouTube has it, without converting it again. For other formats, use **Convert** afterwards. That changes the format, but can't make a song sound better than it was.
 </details>
 
 <details>
@@ -122,13 +156,13 @@ Choose 1080p or lower. Ripflow then prefers H.264, which plays almost everywhere
 <details>
 <summary><strong>A download failed</strong></summary>
 
-YouTube changes often. Ripflow checks for a newer yt-dlp and tries again by itself, once each time you run it. If it still fails, try again later from the history in **Downloads**.
+Sites change often, above all YouTube. Ripflow checks for a newer yt-dlp and tries again by itself, once each time you run it. If it still fails, try again later from the history in **Downloads**.
 </details>
 
 <details>
 <summary><strong>What is sent over the internet?</strong></summary>
 
-Your links go to YouTube. The title and artist go to Apple's public music search to find the song details, which you can turn off in the settings. The app asks GitHub for new versions of Ripflow, which you can turn off too. yt-dlp, ffmpeg and Deno are downloaded from GitHub. Links you copy are only looked at if you turn that on, and never leave your computer. Ripflow itself runs only on your computer.
+Your links and searches go to the site they are for. Spotify links go to Spotify, and the title and artist of those songs to YouTube. Podcast searches go to Apple's public directory, and the feeds of podcasts you follow are read once an hour while Ripflow is open. The title and artist go to Apple's public music search to find the song details, which you can turn off in the settings. The app asks GitHub for new versions of Ripflow, which you can turn off too. yt-dlp, ffmpeg and Deno are downloaded from GitHub. Links you copy are only looked at if you turn that on, and never leave your computer. Ripflow itself runs only on your computer.
 </details>
 
 ## Development

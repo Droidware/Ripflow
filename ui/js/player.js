@@ -1,6 +1,7 @@
 // Plays songs in a queue, and shows them at the bottom and in the large view. Videos get a window of their own.
 import { call, emit, findItem, on, remember, state } from './app.js';
 import { setBackdrop } from './backdrop.js';
+import { stageItems } from './convert.js';
 import { $, art, artUrl, attempt, el, formatTime, iconButton, setIcon, sortable, toast } from './dom.js';
 import { refreshBackdrop } from './get.js';
 import { current as place, onView } from './views.js';
@@ -14,6 +15,19 @@ let original = saved.original ?? null; // The order before shuffling
 let repeat = saved.repeat ?? 'off';
 let entry = null;                  // The item that is loaded
 let resumeAt = saved.time ?? 0;
+
+// Podcasts and long mixes continue where they were stopped, also after something else was played.
+const LONG = 20 * 60;
+const positions = remember('positions') ?? {};
+function savePosition() {
+    if (!entry || !audio.duration || !(entry.podcast || audio.duration > LONG)) return;
+    const time = Math.floor(audio.currentTime);
+    delete positions[entry.id];
+    // At the very beginning or end there is nothing to continue.
+    if (time > 30 && time < audio.duration - 30) positions[entry.id] = time;
+    for (const id of Object.keys(positions).slice(0, -200)) delete positions[id];
+    remember('positions', positions);
+}
 
 const remaining = () => queue.slice(index + 1);
 export const nowPlaying = () => entry;
@@ -34,10 +48,11 @@ function shuffled(ids) {
 
 // --- Playing ---
 function load(item, start = true) {
+    savePosition();
     entry = item;
     audio.src = `/media/${item.id}`;
     if (start) {
-        resumeAt = 0;
+        resumeAt = positions[item.id] ?? 0;
         audio.play().catch(() => {});
     }
     const { title, artist, album } = item;
@@ -142,6 +157,7 @@ export function toggleRepeat() {
 }
 
 export function stop() {
+    savePosition();
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
@@ -171,6 +187,9 @@ export async function release(id) {
     };
 }
 
+// The same for several files, of which one may be playing.
+export const releaseAny = async (ids) => (entry && ids.includes(entry.id) ? release(entry.id) : () => {});
+
 audio.addEventListener('loadedmetadata', () => {
     if (resumeAt) audio.currentTime = resumeAt;
     resumeAt = 0;
@@ -180,9 +199,16 @@ audio.addEventListener('ended', () => {
     else next();
 });
 audio.addEventListener('error', () => {
-    if (audio.hasAttribute('src')) toast(`${entry?.title ?? 'This song'} can't be played`);
+    if (!audio.hasAttribute('src')) return;
+    const item = entry;
+    toast(`${item?.title ?? 'This song'} can't be played here`, 'Convert it', () => stageItems([item]));
 });
-setInterval(() => { if (!audio.paused) save(); }, 5000);
+setInterval(() => {
+    if (audio.paused) return;
+    save();
+    savePosition();
+}, 5000);
+audio.addEventListener('pause', savePosition);
 
 const { mediaSession } = navigator;
 mediaSession.setActionHandler('play', toggle);
@@ -378,7 +404,9 @@ on('settings', ({ volume }) => {
 });
 
 // --- Videos ---
+let movie = null;
 function playVideo(item) {
+    movie = item;
     audio.pause();
     $('movie').hidden = false;
     $('movie-error').hidden = true;
@@ -390,6 +418,10 @@ $('movie').addEventListener('error', () => {
     if (!$('movie').hasAttribute('src')) return;
     $('movie').hidden = true;
     $('movie-error').hidden = false;
+});
+$('movie-convert').addEventListener('click', () => {
+    $('theater').close();
+    stageItems([movie]);
 });
 $('theater').addEventListener('close', () => {
     // Lets go of the file, so that it can be moved or deleted.

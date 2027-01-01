@@ -52,7 +52,7 @@ test('refuses what it does not know', async () => {
     await assert.rejects(download({ subtitles: { language: '--exec' } }), /format/);
     await assert.rejects(download({ section: { start: 5, end: 5 } }), /after the start/);
     await assert.rejects(download({ section: { start: 90, end: 95 } }), /after the start/);
-    await assert.rejects(core.call('info', { url: 'https://example.com' }), /not a YouTube link/);
+    await assert.rejects(core.call('info', { url: ' ' }), /Enter a link/);
 });
 
 test('notices what was downloaded before', async () => {
@@ -90,7 +90,7 @@ test('sends files to the player in parts', async () => {
 });
 
 test('moves files to the trash, or only forgets them', async () => {
-    await core.call('trash', { id: 'one' });
+    await core.call('trash', { ids: ['one'] });
     assert.deepStrictEqual(trashed, [song]);
     assert.deepStrictEqual((await core.call('hello')).library, []);
 });
@@ -99,4 +99,54 @@ test('knows how much space is used', async () => {
     const { free, total, unfinished } = await core.call('storage');
     assert.ok(free > 0 && total >= free);
     assert.strictEqual(unfinished, 0);
+});
+
+const addSong = (id, title) => {
+    const file = path.join(folder, 'elsewhere', `${title}.mp3`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, title);
+    return { id, videoId: null, kind: 'audio', title, artist: 'Someone', genre: 'Rock', file, size: 1, hasCover: false, imported: true };
+};
+const restart = (...items) => {
+    const file = path.join(process.env.RIPFLOW_DATA, 'library.json');
+    fs.writeFileSync(file, JSON.stringify([...JSON.parse(fs.readFileSync(file, 'utf8')), ...items]));
+    core = createCore({ send: (topic, data) => sent.push([topic, data]), desktop: { openFolder() {}, quit() {}, trash: async (file) => fs.rmSync(file) } });
+};
+
+test('changes many songs at once, but only what was filled in', async () => {
+    restart(addSong('two', 'B'), addSong('three', 'C'));
+    fs.rmSync(path.join(folder, 'elsewhere', 'C.mp3'));
+    const { changed, failed } = await core.call('editMany', { ids: ['two', 'one', 'three'], tags: { album: 'Best of', genre: '' }, number: true, rename: true });
+    assert.deepStrictEqual([changed, failed.map(({ title }) => title)], [2, ['C']]);
+    const { library } = await core.call('hello');
+    const two = library.find((item) => item.id === 'two');
+    assert.deepStrictEqual([two.title, two.artist, two.album, two.genre, two.track], ['B', 'Someone', 'Best of', '', '1/3']);
+    // What was imported stays in its own folder.
+    assert.strictEqual(path.dirname(two.file), path.join(folder, 'elsewhere'));
+    assert.strictEqual(library.find((item) => item.id === 'one').track, '2/3');
+    assert.deepStrictEqual(written.map(({ tags }) => tags.album), ['Best of', 'Best of']);
+});
+
+test('makes a playlist from a list, with what is there already', async () => {
+    const items = [{ id: 'aaaaaaaaaaa', title: 'New' }];
+    assert.deepStrictEqual(await core.call('batch', { items, kind: 'audio', playlist: 'Mix', known: ['aaaaaaaaaaa', ID] }), { added: 1 });
+    const [list] = (await core.call('hello')).playlists;
+    assert.deepStrictEqual([list.name, list.items], ['Mix', ['one']]);
+    assert.deepStrictEqual(core.jobs.list()[0].playlist, { id: list.id, at: 0 });
+    await core.call('forget', { ids: ['one'] });
+    assert.deepStrictEqual((await core.call('hello')).playlists[0].items, []);
+});
+
+test('downloads from other sites need an address', async () => {
+    await assert.rejects(download({ id: 'soundcloud-1' }), /not possible/);
+    await assert.rejects(download({ id: 'soundcloud-1', url: 'file:///C:/x' }), /not possible/);
+    await download({ id: 'soundcloud-1', url: 'https://soundcloud.com/a/b' });
+    assert.strictEqual(core.jobs.list()[0].url, 'https://soundcloud.com/a/b');
+});
+
+test('only converts what can be converted', async () => {
+    await assert.rejects(core.call('convert', { format: 'mp3' }), /Choose/);
+    await assert.rejects(core.call('convert', { ids: ['one'], format: 'exe' }), /not possible/);
+    await assert.rejects(core.call('convert', { paths: ['C:\\x.txt'], format: 'mp3' }), /not a song/);
+    await assert.rejects(core.call('convert', { ids: ['one'], format: 'mp3', folder: 'relative' }), /folder/);
 });

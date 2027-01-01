@@ -278,3 +278,54 @@ test('keeps a part of a song next to the whole one', async () => {
     assert.ok(library.findSaved('a__________', 'audio', section));
     assert.ok(!library.findSaved('a__________', 'audio', { start: 0, end: 1 }));
 });
+
+test('a list inside a list becomes its own downloads', async () => {
+    ytdlp.getInfo.mock.mockImplementationOnce(async () => ({ list: { title: 'Album', entries: [
+        { id: 'web-1', url: 'https://example.com/1', title: 'One', channel: 'A', duration: 1, cover: 'c' },
+        { id: 'web-2', url: 'https://example.com/2', title: 'Two', channel: 'A', duration: 1, cover: null },
+    ] } }));
+    jobs.add(song('album', { url: 'https://example.com/album', lookup: true }));
+    await until(() => running.length === 2);
+    assert.deepStrictEqual(states(), { Song: 'running' });
+    assert.deepStrictEqual(jobs.list().map((job) => [job.videoId, job.url]), [['web-1', 'https://example.com/1'], ['web-2', 'https://example.com/2']]);
+    for (const download of running) download.succeed();
+    await until(() => !jobs.active);
+    assert.strictEqual(library.list().length, 2);
+});
+
+test('finds songs from Spotify on YouTube, and keeps what Spotify calls them', async () => {
+    mock.method(ytdlp, 'search', async () => [{ id: 'aaaaaaaaaaa', title: 'Artist - My song', channel: 'Artist', duration: 100 }]);
+    const wanted = { spotify: 'x', title: 'My song', artist: 'Artist', duration: 100, cover: 'c', year: '1999', album: 'Album', albumArtist: 'Artist', track: '2/9' };
+    jobs.add(song('My song', { videoId: 'spotify-x', lookup: true, song: wanted }));
+    await until(() => running.length === 1);
+    const [job] = jobs.list();
+    assert.strictEqual(job.url, 'https://www.youtube.com/watch?v=aaaaaaaaaaa');
+    assert.deepStrictEqual([job.tags.title, job.tags.album, job.tags.track, job.tags.year, job.song], ['My song', 'Album', '2/9', '1999', undefined]);
+    running[0].succeed();
+    await until(() => !jobs.active);
+
+    jobs.add(song('Unknown', { videoId: 'spotify-y', lookup: true, song: { ...wanted, title: 'Nothing like it', artist: 'Someone else', duration: 900 } }));
+    await until(() => !jobs.active);
+    assert.match(jobs.list().find((other) => other.state === 'failed').error, /not found on YouTube/);
+});
+
+test('episodes get a folder for their podcast', async () => {
+    jobs.add(song('Episode', { videoId: 'podcast-1', url: 'https://example.com/e.mp3', podcast: 'p', tags: { title: 'Episode', artist: 'Me', album: 'Show' } }));
+    running[0].succeed();
+    await until(() => !jobs.active);
+    assert.strictEqual(library.list()[0].file, path.join(folder, 'podcasts', 'Show', 'Episode.mp3'));
+});
+
+test('does not download again if only moving the file went wrong', async () => {
+    const disk = require('../src/disk');
+    const reachable = mock.method(disk, 'isReachable', async () => false);
+    jobs.add(song('a'));
+    running[0].succeed();
+    await until(() => !jobs.active);
+    assert.match(jobs.list()[0].error, /not connected/);
+    assert.strictEqual(jobs.list()[0].result, undefined);
+    reachable.mock.restore();
+    jobs.retry(idOf('a'));
+    await until(() => !jobs.active);
+    assert.deepStrictEqual([states().a, running.length, library.list().length], ['done', 1, 1]);
+});

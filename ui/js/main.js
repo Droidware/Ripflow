@@ -1,8 +1,12 @@
 import { call, connect, emit } from './app.js';
 import { renderHistory } from './downloads.js';
+import './bulk.js';
+import './convert.js';
 import './editor.js';
 import './get.js';
+import './files.js';
 import './library.js';
+import './podcasts.js';
 import './settings.js';
 import './shortcuts.js';
 import './storage.js';

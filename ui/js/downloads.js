@@ -1,7 +1,7 @@
 // The downloads that are waiting or running, and what became of the others.
 import { findItem, isWaiting, on, state } from './app.js';
 import {
-    $, ask, attempt, coverUrl, el, formatDate, formatSize, formatTime, icon, iconButton, image, languageName, plural, qualityName, setIcon, smaller, sortable,
+    $, ask, attempt, el, formatDate, formatSize, formatTime, icon, iconButton, languageName, picture, plural, qualityName, setIcon, sortable,
 } from './dom.js';
 import { play } from './player.js';
 
@@ -45,7 +45,7 @@ function createRow(job) {
     const { id } = job;
     const row = el('li', { data: { id }, tabindex: '0' },
         el('span', { class: 'grip' }, icon('grip')),
-        image(coverUrl(smaller(job.cover))),
+        picture(job.cover, job.podcast ? 'podcasts' : undefined),
         el('div', { class: 'name' }, el('strong'), el('span')),
         el('span', { class: 'percent' }),
         el('div', { class: 'buttons' },
@@ -110,7 +110,7 @@ function historyRow(job) {
     const details = job.state === 'failed' ? job.error
         : [...formatOf(job), job.size && formatSize(job.size), job.note, job.state === 'done' && !there && 'Not in your library anymore'].filter(Boolean).join(' · ');
     return el('li', { data: { state: job.state } },
-        image(coverUrl(smaller(job.cover))),
+        picture(job.cover, job.podcast ? 'podcasts' : undefined),
         el('div', { class: 'name' }, el('strong', { text: job.tags.title }), el('span', { text: details, title: details })),
         el('span', { class: 'result', text: LABELS[job.state] }),
         el('span', { class: 'time', text: job.ended ? formatDate(job.ended) : '' }),

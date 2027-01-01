@@ -6,12 +6,13 @@ const readline = require('node:readline');
 
 const { version } = require('../package.json');
 const { fetchCover, saveCover, writeTags } = require('./covers');
+const lists = require('./lists');
 const logger = require('./logger');
 const { guessTags, findSongs } = require('./metadata');
 const { placeFile, renderName } = require('./names');
 const { Settings } = require('./store');
 const tools = require('./tools');
-const { getVideoId } = require('./url');
+const { parseInput } = require('./url');
 const ytdlp = require('./ytdlp');
 
 const settings = new Settings();
@@ -42,16 +43,22 @@ async function download(id, options) {
     return result;
 }
 
-async function save(id) {
+async function save(link) {
     const { folder, audioFormat, lookup, audioName, videoName } = settings.all;
+    const { info } = await lists.open(link);
+    if (!info) throw new Error('The terminal version saves one song or video at a time. Use the app for lists and podcasts.');
+    if (info.live) throw new Error('This is a live stream. You can download it once it has ended.');
+    const { id, url } = info;
     const place = ({ file, resolution }, kind, template, tags) => placeFile(
         file, path.join(folder, kind), renderName(template, { ...tags, id, resolution }), (existing) => existing.includes(`[${id}]`),
     );
-    const info = await ytdlp.getInfo(id);
-    if (info.live) throw new Error('This is a live stream. You can download it once it has ended.');
 
-    logger.info(`Video: ${info.title}`);
-    place(await download(id, { kind: 'video', folder }), 'video', videoName, { title: info.title, artist: info.channel });
+    if (info.video) {
+        const title = info.videoTitle ?? info.title;
+        logger.info(`Video: ${title}`);
+        await place(await download(id, { kind: 'video', folder, url }), 'video', videoName, { title, artist: info.channel });
+        ytdlp.cleanUp(id, { kind: 'video', folder });
+    }
 
     const guess = guessTags(info);
     const [match] = lookup ? await findSongs(guess, info.duration) : [];
@@ -60,13 +67,13 @@ async function save(id) {
 
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ripflow-'));
     try {
-        const result = await download(id, { kind: 'audio', folder, audioFormat });
+        const result = await download(id, { kind: 'audio', folder, audioFormat, url });
         const cover = path.join(temp, 'cover.jpg');
-        const hasCover = await fetchCover(tags.cover ?? `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`)
+        const hasCover = await fetchCover(info.thumbnail ?? tags.cover ?? `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`)
             .then((image) => saveCover(image, cover, { square: true }))
             .then(() => true, () => false);
         await writeTags(result.file, tags, hasCover ? cover : null);
-        place(result, 'audio', audioName, tags);
+        await place(result, 'audio', audioName, tags);
     } finally {
         fs.rmSync(temp, { recursive: true, force: true });
         ytdlp.cleanUp(id, { kind: 'audio', audioFormat, folder });
@@ -87,17 +94,17 @@ async function main() {
         const url = await ask('Link: ');
         if (url === null) return;
 
-        const id = getVideoId(url);
-        if (!id) {
-            logger.error('That is not a YouTube video link');
+        const [link] = parseInput(url).links;
+        if (!link) {
+            logger.error('That is not a link');
             continue;
         }
         try {
-            await save(id).catch(async (error) => {
+            await save(link).catch(async (error) => {
                 // YouTube changes often, and an outdated yt-dlp is the usual reason for a failure.
                 logger.warning(`${error.message}. Checking for a yt-dlp update...`);
                 if (!await ytdlp.update()) throw error;
-                await save(id);
+                await save(link);
             });
         } catch (error) {
             logger.error(error.message);

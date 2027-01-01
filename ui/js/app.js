@@ -5,6 +5,10 @@ export const state = {
     library: [],
     jobs: [],
     progress: {},
+    playlists: [],
+    podcasts: [],
+    folders: { folders: [], progress: null },
+    conversions: [],
 };
 
 const handlers = new Map();
@@ -29,8 +33,9 @@ export async function connect() {
 
 export const isWaiting = (job) => ['queued', 'running', 'paused'].includes(job.state);
 
-// Whether this was downloaded before as a whole, and the file is still there.
-export const findSaved = (id, kind) => state.library.find((item) => item.videoId === id && item.kind === kind && !item.section && !item.missing);
+// Whether this was downloaded before as a whole, and the file is still there. On a drive that isn't
+// connected right now, it most likely is.
+export const findSaved = (id, kind) => state.library.find((item) => item.videoId === id && item.kind === kind && !item.section && (!item.missing || item.offline));
 export const findItem = (id) => state.library.find((item) => item.id === id);
 
 // Remembers choices that only matter to the interface.

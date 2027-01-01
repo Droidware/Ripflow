@@ -1,23 +1,24 @@
 // Choosing from a playlist or several links.
 import { call, findSaved, isWaiting, on, state } from './app.js';
 import { setBackdrop } from './backdrop.js';
-import { $, coverUrl, el, formatTime, image, languageName, toast } from './dom.js';
+import { $, coverUrl, el, formatTime, languageName, picture, plural, thumbnail, toast } from './dom.js';
 import { openPresets } from './presets.js';
 import { show } from './views.js';
 
 const LANGUAGES = ['en', 'es', 'de', 'fr', 'it', 'pt', 'nl', 'pl', 'tr', 'ru', 'uk', 'ar', 'hi', 'id', 'ja', 'ko', 'zh-Hans'];
 const options = $('list').elements;
 let entries = [];
+let title = '';
 
 options.subtitles.replaceChildren(el('option', { value: '', text: 'No subtitles' }),
     ...LANGUAGES.map((language) => el('option', { value: language, text: `${languageName(language)} subtitles` })));
 
-const thumbnail = (id) => coverUrl(`https://i.ytimg.com/vi/${id}/mqdefault.jpg`);
+const pictureOf = (entry) => entry.cover ?? (entry.url || entry.song ? null : thumbnail(entry.id));
 const boxes = () => [...$('entries').querySelectorAll('input')];
 
 const renderEntry = (entry) => el('li', {}, el('label', { class: 'check' },
     el('input', { type: 'checkbox', value: entry.id }),
-    image(thumbnail(entry.id)),
+    picture(pictureOf(entry)),
     el('div', { class: 'name' }, el('strong', { text: entry.title }), el('span', { text: entry.channel })),
     el('span', { class: 'state' }),
     el('span', { class: 'time', text: entry.duration ? formatTime(entry.duration) : '' })));
@@ -28,8 +29,9 @@ function updateCount() {
     $('list-all').checked = count > 0 && count === all.length;
     $('list-all').indeterminate = count > 0 && count < all.length;
     $('list-count').textContent = `${count} of ${all.length} selected`;
-    $('list-download').disabled = !count;
-    $('list-download').textContent = count ? `Download ${count}` : 'Download';
+    // A playlist can also be made from what is there already.
+    $('list-download').disabled = !count && !options.playlist.checked;
+    $('list-download').textContent = count || !options.playlist.checked ? `Download ${count || ''}`.trim() : 'Make playlist';
 }
 
 // Marks what is there already. With select, everything else gets selected.
@@ -48,18 +50,28 @@ function renderState(select) {
 on('jobs', () => renderState());
 on('library', () => renderState());
 
-export function showList({ title, entries: found, more }) {
+export function showList({ title: name, entries: found, more, failed }) {
     entries = found;
+    title = name;
     $('list-title').textContent = title;
-    $('list-note').hidden = !more;
-    $('list-note').textContent = `This is a long list. Only the first ${found.length} are shown.`;
+    const spotify = found.some((entry) => entry.provider === 'Spotify');
+    const notes = [
+        spotify && 'Spotify protects its own sound. Ripflow takes the names and covers from there, and looks for the same recordings on YouTube.',
+        more && (spotify ? `Spotify only shows the first ${found.length} songs of a playlist.` : `This is a long list. Only the first ${found.length} are shown.`),
+        failed && `${plural(failed, 'link')} could not be read.`,
+    ].filter(Boolean);
+    $('list-note').hidden = !notes.length;
+    $('list-note').textContent = notes.join(' ');
+    options.playlist.checked = false;
     $('entries').replaceChildren(...found.map(renderEntry));
     options.audioFormat.value = state.settings.audioFormat;
-    setBackdrop(thumbnail(found[0].id));
+    const cover = found.map(pictureOf).find(Boolean);
+    setBackdrop(cover ? coverUrl(cover) : null);
     renderState(true);
 }
 
 $('entries').addEventListener('change', updateCount);
+options.playlist.addEventListener('change', updateCount);
 $('list-all').addEventListener('change', () => {
     for (const box of boxes()) box.checked = $('list-all').checked;
     updateCount();
@@ -94,9 +106,10 @@ $('list').addEventListener('submit', async (event) => {
     const chosen = new Set(boxes().filter((box) => box.checked).map((box) => box.value));
     $('list-download').disabled = true;
     try {
-        await call('batch', { ...readFormat(), items: entries.filter((entry) => chosen.has(entry.id)) });
+        await call('batch', { ...readFormat(), items: entries.filter((entry) => chosen.has(entry.id)), ...(options.playlist.checked ? { playlist: title, known: entries.map((entry) => entry.id) } : {}) });
         for (const box of boxes()) box.checked = false;
-        show('downloads');
+        if (!chosen.size) toast(`Made the playlist ${title}`);
+        show(chosen.size ? 'downloads' : 'playlists');
     } catch (error) {
         toast(error.message);
     }

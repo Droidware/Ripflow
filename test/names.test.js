@@ -44,16 +44,16 @@ test('checks templates', () => {
     }
 });
 
-test('never replaces a different file', () => {
+test('never replaces a different file', async () => {
     const folder = path.join(TEMP, 'place');
-    const place = (text, isSame) => {
+    const place = async (text, isSame) => {
         const file = path.join(TEMP, 'new.mp3');
         fs.writeFileSync(file, text);
-        return path.relative(folder, placeFile(file, folder, path.join('sub', 'x'), () => isSame));
+        return path.relative(folder, await placeFile(file, folder, path.join('sub', 'x'), () => isSame));
     };
-    assert.strictEqual(place('1', false), path.join('sub', 'x.mp3'));
-    assert.strictEqual(place('2', false), path.join('sub', 'x (2).mp3'));
-    assert.strictEqual(place('3', true), path.join('sub', 'x.mp3'));
+    assert.strictEqual(await place('1', false), path.join('sub', 'x.mp3'));
+    assert.strictEqual(await place('2', false), path.join('sub', 'x (2).mp3'));
+    assert.strictEqual(await place('3', true), path.join('sub', 'x.mp3'));
     assert.strictEqual(fs.readFileSync(path.join(folder, 'sub', 'x.mp3'), 'utf8'), '3');
     assert.strictEqual(fs.readFileSync(path.join(folder, 'sub', 'x (2).mp3'), 'utf8'), '2');
 });

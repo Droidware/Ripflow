@@ -1,9 +1,9 @@
 // Switching between the views in the sidebar.
 import { $ } from './dom.js';
 
-// Artists and albums are other ways to look at the library.
-const PAGES = { artists: 'library', albums: 'library', artist: 'library', album: 'library' };
-const MENU = { artist: 'artists', album: 'albums' };
+// Artists, albums and playlists are other ways to look at the library.
+const PAGES = { artists: 'library', albums: 'library', playlists: 'library', artist: 'library', album: 'library', playlist: 'library', podcast: 'podcasts' };
+const MENU = { artist: 'artists', album: 'albums', playlist: 'playlists', podcast: 'podcasts' };
 const listeners = [];
 const history = [];
 export let current = { view: 'get' };
@@ -34,7 +34,7 @@ function apply(place, scroll = 0) {
     $('main').scrollTop = scroll;
 }
 
-// key says which artist or album.
+// key says which artist, album, playlist or podcast.
 export function show(view, key) {
     if (view === current.view && key === current.key) return;
     if (key) history.push({ ...current, scroll: $('main').scrollTop });

@@ -1,12 +1,16 @@
 // Keyboard shortcuts.
 import { state } from './app.js';
 import { $, el } from './dom.js';
-import { toggleLayout } from './library.js';
+import { selectAll, stopSelecting, toggleLayout } from './library.js';
 import { changeVolume, next, previous, seekBy, showNow, toggle, toggleMute, toggleRepeat, toggleShuffle } from './player.js';
 import { current, goBack, show } from './views.js';
 
 function search() {
-    if (!['library', 'artists', 'albums'].includes(current.view)) show('library');
+    if (current.view === 'podcasts') {
+        $('podcast-search').select();
+        return;
+    }
+    if (!['library', 'artists', 'albums', 'playlists'].includes(current.view)) show('library');
     $('filter').select();
 }
 
@@ -23,15 +27,19 @@ const SHORTCUTS = [
     ['s', 'Shuffle', toggleShuffle],
     ['r', 'Repeat', toggleRepeat],
     ['q', 'What is playing, and the queue', () => showNow()],
-    ['mod+l', 'Enter a link', () => { show('get'); $('link').select(); }],
+    ['mod+l', 'Enter a link, or search', () => { show('get'); $('link').select(); }],
     ['mod+f', 'Search the library', search],
     ['mod+1', 'Get', () => show('get')],
     ['mod+2', 'Downloads', () => show('downloads')],
     ['mod+3', 'Library', () => show('library')],
     ['mod+4', 'Artists', () => show('artists')],
     ['mod+5', 'Albums', () => show('albums')],
+    ['mod+6', 'Playlists', () => show('playlists')],
+    ['mod+7', 'Podcasts', () => show('podcasts')],
+    ['mod+8', 'Convert', () => show('convert')],
     ['mod+,', 'Settings', () => show('settings')],
     ['g', 'Grid or list', toggleLayout],
+    ['mod+a', 'Select everything in the library', selectAll],
     ['?', 'Show these shortcuts', openShortcuts],
 ];
 const BY_KEY = new Map(SHORTCUTS.map(([keys, , run]) => [keys, run]));
@@ -40,7 +48,7 @@ const isMac = () => state.state.platform === 'darwin';
 const keyName = (key) => ({ mod: isMac() ? '⌘' : 'Ctrl', ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓' }[key] ?? (key.length === 1 ? key.toUpperCase() : key));
 
 export function openShortcuts() {
-    const rows = [...SHORTCUTS, ['Alt+ArrowUp', 'Move a selected row in a queue'], ['Esc', 'Close or go back']];
+    const rows = [...SHORTCUTS, ['Alt+ArrowUp', 'Move a row in a queue or playlist'], ['Esc', 'Close or go back']];
     $('shortcut-list').replaceChildren(...rows.map(([keys, text]) => el('div', {}, el('dt', {}, ...keys.split('+').map((key) => el('kbd', { text: keyName(key) }))), el('dd', { text }))));
     $('shortcuts').showModal();
 }
@@ -52,6 +60,7 @@ document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
         if (!$('now').hidden) showNow(false);
         else if (typing) event.target.blur();
+        else if (stopSelecting()) return;
         else goBack();
         return;
     }

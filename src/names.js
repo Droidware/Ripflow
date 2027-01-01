@@ -2,7 +2,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { move } = require('./disk');
+
 const DEFAULT_NAMES = { audio: '{artist} - {title} [{id}]', video: '{title} [{id}] {resolution}' };
+const EPISODE_NAME = '{album}/{title}'; // Podcasts get a folder each
 const FIELDS = {
     audio: ['title', 'artist', 'album', 'albumArtist', 'year', 'track', 'genre', 'id'],
     video: ['title', 'artist', 'id', 'resolution'],
@@ -52,20 +55,25 @@ function renderName(template, values) {
     return parts.length ? parts.join(path.sep) : clean(String(values.id));
 }
 
+const placing = new Set(); // Names that are about to be used. Copying to another drive takes a while.
+
 // Moves a finished download to its final name. A file that is already there is only replaced
 // if isSame says that it's the same download, or else the new one gets a number.
-function placeFile(file, folder, name, isSame) {
+async function placeFile(file, folder, name, isSame) {
     const ext = path.extname(file);
     fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
     for (let i = 1; ; i += 1) {
         const target = path.join(folder, `${name}${i > 1 ? ` (${i})` : ''}${ext}`);
-        if (fs.existsSync(target) && !isSame(target)) continue;
+        if (placing.has(target) || (fs.existsSync(target) && !isSame(target))) continue;
+        placing.add(target);
         try {
-            fs.renameSync(file, target);
+            await move(file, target);
             return target;
         } catch (error) {
             // A file that is being played can't be replaced.
             if (!fs.existsSync(target) || !['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+        } finally {
+            placing.delete(target);
         }
     }
 }
@@ -81,4 +89,4 @@ function formatSection({ start, end }) {
     return `${format(start)}-${format(end)}`;
 }
 
-module.exports = { formatSection, DEFAULT_NAMES, checkTemplate, renderName, placeFile };
+module.exports = { formatSection, DEFAULT_NAMES, EPISODE_NAME, checkTemplate, renderName, placeFile };

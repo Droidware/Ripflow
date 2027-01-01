@@ -1,7 +1,7 @@
 {
   "name": "ripflow",
-  "version": "4.0.0",
-  "description": "Save YouTube videos and songs, with proper tags and cover art",
+  "version": "5.0.0",
+  "description": "Save songs, videos and podcasts from many sites, with proper tags and cover art",
   "main": "src/main.js",
   "private": true,
   "scripts": {

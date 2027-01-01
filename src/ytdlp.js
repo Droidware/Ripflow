@@ -4,8 +4,10 @@ const path = require('node:path');
 const readline = require('node:readline');
 
 const { downloadFile, readText } = require('./fetch');
-const { BIN_DIR } = require('./paths');
+const { isNetwork } = require('./disk');
+const { BIN_DIR, DATA_DIR } = require('./paths');
 const tools = require('./tools');
+const { isYoutubeId, makeId, siteName } = require('./url');
 
 const RELEASE = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download';
 const ASSETS = {
@@ -73,14 +75,25 @@ async function update() {
 }
 
 const common = () => ['--ignore-config', ...tools.ytdlpArgs(), '--no-playlist'];
-const link = (id) => ['--', `https://www.youtube.com/watch?v=${id}`];
-const errorText = (line) => line.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?([\w-]{11}:\s*)?/, '');
+// Without an address, the ID is one from YouTube. Pages can have several videos, item says which one it is.
+const link = (id, { url, item } = {}) => [...(item ? ['--yes-playlist', '--playlist-items', String(item)] : []), '--', url ?? `https://www.youtube.com/watch?v=${id}`];
+
+// Some messages are meant for people who use yt-dlp themselves.
+function errorText(line) {
+    if (/unsupported url|no video formats|unable to extract/i.test(line)) return 'Ripflow found nothing it can download there';
+    if (/drm/i.test(line)) return 'This is protected and can not be downloaded';
+    if (/--cookies|logged.?in|log ?in|account credentials/i.test(line) && !/not a bot/i.test(line)) return 'This is only available to people who are signed in there';
+    if (/HTTP Error 40[34]|HTTP Error 410/.test(line)) return 'There is nothing at this address, or it is private';
+    if (/getaddrinfo|Failed to resolve|timed out|Connection (reset|refused)/i.test(line)) return 'This site can not be reached. Check your internet connection.';
+    return line.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?([\w-]{11}:\s*)?/, '');
+}
 
 // Every download gets a name of its own while it's not finished, so that two of them can never
 // get in each other's way, and one that failed can continue where it stopped.
 const workName = (id, { kind, height, audioFormat, section }) => `${id}-${kind === 'audio' ? audioFormat : height ?? 'best'}`
     + (section ? `-${section.start}-${section.end}` : '');
-const workFolder = (folder) => path.join(folder, '.ripflow');
+// Network drives are too slow for this, there only the finished file is moved to them.
+const workFolder = (folder) => (isNetwork(folder) ? path.join(DATA_DIR, 'unfinished') : path.join(folder, '.ripflow'));
 
 // Without a height this picks the best quality there is. Up to 1080p it prefers H.264,
 // which plays everywhere. YouTube only offers higher resolutions in newer formats.
@@ -147,7 +160,7 @@ function startDownload(id, options, onProgress) {
         '--progress-template', 'download:@P %(info.vcodec)s|%(progress.downloaded_bytes)s|%(progress.total_bytes,progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
         '--progress-template', 'postprocess:@M',
         '--print', 'after_move:@F %(resolution)s|%(filepath)s',
-        ...link(id),
+        ...link(id, options),
     ], {
         onStdout(line) {
             if (line.startsWith('@F ')) {
@@ -198,15 +211,24 @@ function listSubtitles({ subtitles, automatic_captions: automatic, language }) {
     ];
 }
 
-// Looks up a video without downloading it.
-async function getInfo(id) {
-    const info = await readJson([...common(), '--dump-json', ...link(id)], 'Could not read this video');
+// Files and unknown sites have no IDs of their own, their names could be the same elsewhere.
+const idOf = (extractor, id, url) => (!extractor || !id || extractor === 'Generic' ? makeId('web', url) : makeId(extractor, id));
+
+const PLAYABLE = ['mp4', 'webm', 'mkv', 'mov', 'ogv', 'avi', 'flv', 'ts', 'm3u8', '3gp'];
+const isPicture = (format) => (format.vcodec ? format.vcodec !== 'none' : Boolean(format.height) || PLAYABLE.includes(format.ext));
+
+function toInfo(info, id = null) {
+    const pictures = (info.formats ?? []).filter(isPicture);
     // The short side is what people call "1080p", also for vertical videos.
-    const heights = info.formats
-        .filter((format) => format.vcodec && format.vcodec !== 'none' && format.width && format.height)
-        .map((format) => Math.min(format.width, format.height));
+    const heights = pictures.filter((format) => format.width && format.height).map((format) => Math.min(format.width, format.height));
+    const youtube = info.extractor_key === 'Youtube' || isYoutubeId(id);
+    const url = info.webpage_url ?? info.original_url;
+    if (info.formats?.length && info.formats.every((format) => /preview/.test(format.format_id ?? ''))) throw new Error(`${siteName(url)} only offers a short preview of this`);
     return {
-        id,
+        id: id ?? (youtube ? info.id : idOf(info.extractor_key, info.id, url)),
+        url: youtube ? null : url,
+        provider: youtube ? 'YouTube' : siteName(url),
+        thumbnail: youtube ? null : info.thumbnail ?? null,
         title: info.title,
         channel: info.channel ?? info.uploader ?? '',
         duration: info.duration ?? null,
@@ -214,12 +236,69 @@ async function getInfo(id) {
         artist: info.artists?.join(', ') ?? info.artist ?? null,
         album: info.album ?? null,
         year: info.release_year ?? null,
-        music: Boolean(info.track) || (info.categories ?? []).includes('Music'),
+        video: pictures.length > 0,
+        music: !pictures.length || Boolean(info.track) || (info.categories ?? []).includes('Music'),
         live: ['is_live', 'is_upcoming'].includes(info.live_status),
         heights: [...new Set(heights)].sort((a, b) => b - a),
         subtitles: listSubtitles(info),
         chapters: (info.chapters ?? []).map((chapter) => ({ title: chapter.title, start: chapter.start_time, end: chapter.end_time })),
     };
+}
+
+// "https://x.com/album/two-words" to "two words", for lists that don't say what is in them.
+const nameFrom = (url) => decodeURIComponent(URL.parse(url)?.pathname.split('/').filter(Boolean).at(-1) ?? url).replace(/[-_]+/g, ' ');
+
+// The entries of a list, with what is known about each of them.
+function toEntries(list) {
+    const page = list.webpage_url;
+    const provider = siteName(page ?? '');
+    return (list.entries ?? []).map((entry, i) => {
+        if (!entry) return null;
+        const own = entry.webpage_url ?? entry.url;
+        // Several videos on one page have no address of their own.
+        const url = entry._type === 'url' || entry._type === 'url_transparent' || (own && own !== page) ? own : page;
+        if (!/^https?:/.test(url ?? '')) return null;
+        if (entry.ie_key === 'Youtube' && isYoutubeId(entry.id)) return { id: entry.id, title: entry.title, channel: entry.channel ?? entry.uploader ?? '', duration: entry.duration ?? null, provider: 'YouTube' };
+        const site = siteName(url);
+        return {
+            id: idOf(entry.extractor_key ?? entry.ie_key, entry.id && `${entry.id}${url === page ? `-${i + 1}` : ''}`, url === page ? `${url}#${i + 1}` : url),
+            url,
+            ...(url === page ? { item: i + 1 } : {}),
+            title: entry.title ?? nameFrom(url),
+            channel: entry.artists?.join(', ') ?? entry.channel ?? entry.uploader ?? list.uploader ?? '',
+            duration: entry.duration ?? null,
+            cover: entry.thumbnails?.at(-1)?.url ?? entry.thumbnail ?? null,
+            provider: site || provider,
+        };
+    }).filter(Boolean);
+}
+
+// Looks up something without downloading it. Resolves to what toInfo returns, or { list } if
+// there is more than one thing at that address.
+async function getInfo(id, source = {}, limit = 500) {
+    const args = isYoutubeId(id) && !source.url ? ['--dump-json'] : ['--flat-playlist', '--dump-single-json', '--playlist-end', String(limit)];
+    let info = await readJson([...common(), ...args, ...link(id, source)], 'Could not read this');
+    if (info._type === 'playlist') {
+        if (source.item && info.entries?.[0]?.formats) [info] = info.entries;
+        else {
+            const entries = toEntries(info);
+            if (!entries.length) throw new Error('Ripflow found nothing it can download there');
+            if (entries.length === 1 && entries[0].url !== source.url) return getInfo(id, entries[0]);
+            if (entries.length === 1 && info.entries[0].formats) return toInfo({ ...info.entries[0], webpage_url: source.url }, id);
+            return { list: { title: info.title ?? nameFrom(source.url), entries } };
+        }
+    }
+    return toInfo(info, id);
+}
+
+// Searches on YouTube or SoundCloud.
+async function search(text, count, site = 'youtube') {
+    const prefix = site === 'soundcloud' ? 'scsearch' : 'ytsearch';
+    const found = await readJson([...common(), '--flat-playlist', '--dump-single-json', '--', `${prefix}${count}:${text}`], 'The search did not work');
+    if (site === 'soundcloud') return toEntries({ ...found, webpage_url: 'https://soundcloud.com' });
+    return (found.entries ?? []).filter((entry) => entry && isYoutubeId(entry.id) && entry.title).map((entry) => ({
+        id: entry.id, title: entry.title, channel: entry.channel ?? entry.uploader ?? '', duration: entry.duration ?? null, provider: 'YouTube',
+    }));
 }
 
 // Lists the videos of a playlist, without looking at each of them.
@@ -239,4 +318,4 @@ async function getPlaylist(id, limit) {
     };
 }
 
-module.exports = { isInstalled, install, update, startDownload, cleanUp, getInfo, getPlaylist };
+module.exports = { isInstalled, install, update, startDownload, cleanUp, getInfo, getPlaylist, search, workFolder };

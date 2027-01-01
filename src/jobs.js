@@ -4,14 +4,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { fetchCover, saveCover, writeTags } = require('./covers');
+const disk = require('./disk');
 const { guessTags, findSongs } = require('./metadata');
-const { formatSection, placeFile, renderName } = require('./names');
+const { EPISODE_NAME, formatSection, placeFile, renderName } = require('./names');
+const spotify = require('./spotify');
 const { read, sameSection, write } = require('./store');
 const ytdlp = require('./ytdlp');
 
 const MAX_RUNNING = 2;
 const MAX_HISTORY = 500;
 const isActive = (job) => ['queued', 'running', 'paused'].includes(job.state);
+// Only what the window needs to know.
+const isPublic = ([name]) => !['result', 'song'].includes(name);
 const isSame = (a, b) => ['videoId', 'kind', 'height', 'audioFormat'].every((key) => a[key] === b[key]) && sameSection(a.section, b.section);
 
 // The downloads: first those that are waiting, in their order, and also what became of the others.
@@ -43,7 +47,7 @@ class Jobs extends EventEmitter {
     }
 
     list() {
-        return this.#jobs.map((job) => ({ ...job }));
+        return this.#jobs.map((job) => Object.fromEntries(Object.entries(job).filter(isPublic)));
     }
 
     // The progress of everything that is running, by ID.
@@ -65,6 +69,9 @@ class Jobs extends EventEmitter {
     }
 
     // request: { videoId, kind, height, audioFormat, subtitles, section, tags, cover, duration, lookup }
+    // Anything that isn't from YouTube also has its address (url), and the number of the video on that page (item).
+    // song has what Spotify says, the address is found with it. podcast is the ID of the podcast an episode
+    // belongs to. playlist: { id, at } is where it goes in a playlist of the user.
     // With lookup, the tags are only a first guess and the right ones are found before the download.
     // Skips what is in the queue already, and returns how many were added.
     add(...requests) {
@@ -72,7 +79,7 @@ class Jobs extends EventEmitter {
         for (const request of requests) {
             if (this.#jobs.some((job) => isActive(job) && isSame(job, request))) continue;
             this.#jobs.push({
-                subtitles: null, section: null, ...request,
+                subtitles: null, section: null, url: null, ...request,
                 id: randomUUID(), folder: this.#settings.folder, state: 'queued', progress: null, error: null, note: null, ended: null,
             });
             added += 1;
@@ -131,7 +138,7 @@ class Jobs extends EventEmitter {
         const job = this.#find(id);
         if (!job || isActive(job)) return;
         if (job.state === 'done') {
-            const { id: _, folder, ...request } = job;
+            const { id: _, folder, result: __, ...request } = job;
             this.add(request);
             return;
         }
@@ -274,7 +281,28 @@ class Jobs extends EventEmitter {
         this.#next();
     }
 
+    // A link in a list can be a list itself, like an album on the page of an artist.
+    #expand(job, entries) {
+        const { id: _, tags, cover, duration, item, videoId, url, song, playlist, ...rest } = job;
+        const fresh = entries.map((entry) => ({
+            ...rest,
+            id: randomUUID(),
+            videoId: entry.id,
+            url: entry.url ?? null,
+            item: entry.item,
+            tags: { title: entry.title, artist: entry.channel },
+            cover: entry.cover ?? (entry.url ? null : `https://i.ytimg.com/vi/${entry.id}/maxresdefault.jpg`),
+            duration: entry.duration,
+            playlist,
+            state: 'queued',
+        })).filter((entry) => !this.#jobs.some((other) => other !== job && isActive(other) && isSame(other, entry)) && !this.#library.findSaved(entry.videoId, entry.kind));
+        this.#jobs.splice(this.#jobs.indexOf(job), 1, ...fresh);
+        job.state = 'expanded';
+    }
+
     async #download(job, attempt, running, changes = {}) {
+        // After a failed move, for example to a network drive, the file is still there.
+        if (job.result && fs.existsSync(job.result.file)) return job.result;
         const report = (progress) => {
             if (!running()) return;
             job.progress = progress;
@@ -285,6 +313,10 @@ class Jobs extends EventEmitter {
             try {
                 const found = await this.#lookUp(job);
                 if (!running()) return { ok: false };
+                if (found.entries) {
+                    this.#expand(job, found.entries);
+                    return { ok: false };
+                }
                 Object.assign(job, found, { lookup: false });
                 this.#changed();
             } catch (error) {
@@ -300,14 +332,29 @@ class Jobs extends EventEmitter {
 
     // Finds the details of a video that was added from a list.
     async #lookUp(job) {
-        const info = await ytdlp.getInfo(job.videoId);
+        if (job.song) return this.#lookUpSong(job);
+        const info = await ytdlp.getInfo(job.videoId, job);
+        if (info.list) return info.list;
+        if (!info.video && job.kind === 'video') throw new Error('There is only sound, no video');
         if (info.live) throw new Error('This is a live stream. You can download it once it has ended.');
         const { duration } = info;
         if (job.kind === 'video') return { duration, tags: { title: info.title, artist: info.channel } };
         const guess = guessTags(info);
         const [match] = this.#settings.all.lookup ? await findSongs(guess, duration) : [];
         const { cover, confident, ...tags } = match?.confident ? match : guess;
-        return { duration, tags, cover: cover ?? job.cover };
+        return { duration, tags, cover: cover ?? job.cover ?? info.thumbnail };
+    }
+
+    // Spotify knows what a song is called, and the details it doesn't show come from Apple.
+    async #lookUpSong({ song, cover }) {
+        const video = await spotify.findRecording(song, ytdlp.search);
+        const [match] = this.#settings.all.lookup ? await findSongs(song, song.duration) : [];
+        const more = song.cover && song.year ? song : await spotify.read({ kind: 'track', id: song.spotify }).catch(() => song);
+        const { cover: other, confident, ...found } = match?.confident ? match : {};
+        const own = { title: song.title, artist: song.artist, ...(song.album ? { album: song.album, albumArtist: song.albumArtist, track: song.track } : {}), ...(more.year ? { year: more.year } : {}) };
+        return {
+            url: `https://www.youtube.com/watch?v=${video.id}`, duration: video.duration ?? song.duration, tags: { ...found, ...own }, cover: more.cover ?? other ?? cover,
+        };
     }
 
     // Adds the cover and tags, moves the file to its place and puts it in the library.
@@ -326,17 +373,23 @@ class Jobs extends EventEmitter {
         }
         if (audio) await writeTags(file, job.tags, hasCover ? cover : null);
 
+        // If this goes wrong, nothing has to be downloaded again.
+        job.result = { ok: true, file, resolution, subtitles };
+        if (!await disk.isReachable(job.folder)) throw new Error('The drive with your downloads is not connected. Try again once it is.');
         const { audioName, videoName } = this.#settings.all;
+        const type = job.podcast ? 'podcasts' : job.kind;
+        const template = job.podcast ? EPISODE_NAME : audio ? audioName : videoName;
         // A part of a video must never replace the whole one.
-        const name = renderName(audio ? audioName : videoName, { ...job.tags, id: job.videoId, resolution })
+        const name = renderName(template, { ...job.tags, id: job.videoId, resolution })
             + (job.section ? ` (${formatSection(job.section)})` : '');
-        const target = placeFile(file, path.join(job.folder, job.kind), name, (existing) => {
+        const target = await placeFile(file, path.join(job.folder, type), name, (existing) => {
             const old = this.#library.findFile(existing);
             return old ? old.videoId === job.videoId && old.kind === job.kind : path.basename(existing).includes(`[${job.videoId}]`);
         });
         const { dir, name: base } = path.parse(target);
         // They are in the video already, the files are extra. Without this they are cleaned up.
-        for (const { file: source, suffix } of job.subtitles?.file ? subtitles : []) fs.renameSync(source, path.join(dir, `${base}${suffix}`));
+        for (const { file: source, suffix } of job.subtitles?.file ? subtitles : []) await disk.move(source, path.join(dir, `${base}${suffix}`));
+        delete job.result;
 
         const { size } = fs.statSync(target);
         job.size = size;
@@ -353,12 +406,15 @@ class Jobs extends EventEmitter {
             genre: job.tags.genre ?? '',
             resolution: audio ? '' : resolution,
             section: job.section,
+            url: job.url,
+            ...(job.podcast ? { podcast: job.podcast } : {}),
             duration: job.section ? job.section.end - job.section.start : job.duration,
             size,
             added: new Date().toISOString(),
             hasCover,
             file: target,
         });
+        if (job.playlist) this.emit('placed', { ...job.playlist, item: job.id });
     }
 }
 

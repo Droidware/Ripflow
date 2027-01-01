@@ -65,9 +65,9 @@ $('editor-form').addEventListener('submit', async (event) => {
     // The file can't be changed while it's playing.
     const continuePlaying = await release(id);
     try {
-        await call('edit', { id, tags: Object.fromEntries(TAGS.map((name) => [name, form[name].value])), cover, rename: form.rename.checked });
+        const { written } = await call('edit', { id, tags: Object.fromEntries(TAGS.map((name) => [name, form[name].value])), cover, rename: form.rename.checked });
         $('editor').close();
-        toast('Saved');
+        toast(written ? 'Saved' : 'Saved in Ripflow. This kind of file can not keep the details itself.');
     } catch (error) {
         $('editor-error').textContent = error.message;
     }

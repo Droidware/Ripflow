@@ -2,6 +2,7 @@ const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const disk = require('./disk');
 const { checkTemplate, DEFAULT_NAMES } = require('./names');
 const { BASE, DATA_DIR, DOWNLOADS } = require('./paths');
 
@@ -140,9 +141,39 @@ const sameSection = (a, b) => (a?.start ?? null) === (b?.start ?? null) && (a?.e
 // Everything that was downloaded, newest first.
 class Library {
     #items = read('library.json', []);
+    #away = new Map(); // What is wrong with files on network drives: 'missing' or 'offline'
+    onReplace = () => {}; // Gets a map of old IDs to new ones, or to null
 
     list() {
-        return this.#items.map((item) => ({ ...item, missing: !fs.existsSync(item.file) }));
+        return this.#items.map((item) => {
+            const problem = this.#problem(item);
+            return { ...item, missing: problem !== null, offline: problem === 'offline' };
+        });
+    }
+
+    files() {
+        return this.#items.map((item) => item.file);
+    }
+
+    // Asking a network drive that doesn't answer would block everything, so that's done by checkNetwork.
+    #problem(item) {
+        if (disk.isNetwork(item.file)) return this.#away.get(item.id) ?? null;
+        return fs.existsSync(item.file) ? null : 'missing';
+    }
+
+    // Looks which files on network drives are there. Resolves to true if that changed.
+    async checkNetwork() {
+        const items = this.#items.filter((item) => disk.isNetwork(item.file));
+        const roots = new Map();
+        for (const root of new Set(items.map((item) => disk.rootOf(item.file)))) roots.set(root, await disk.isReachable(root));
+        const away = new Map();
+        await disk.forEach(items, 8, async (item) => {
+            if (!roots.get(disk.rootOf(item.file))) away.set(item.id, 'offline');
+            else if (!await disk.exists(item.file)) away.set(item.id, 'missing');
+        });
+        const changed = away.size !== this.#away.size || [...away].some(([id, problem]) => this.#away.get(id) !== problem);
+        this.#away = away;
+        return changed;
     }
 
     find(id) {
@@ -156,7 +187,7 @@ class Library {
     // Finds what was already downloaded from a video, if the file is still there.
     findSaved(videoId, kind, section = null) {
         return this.#items.find((item) => item.videoId === videoId && item.kind === kind
-            && sameSection(item.section, section) && fs.existsSync(item.file));
+            && sameSection(item.section, section) && this.#problem(item) !== 'missing');
     }
 
     coverPath(id) {
@@ -165,9 +196,17 @@ class Library {
 
     // Downloading the same thing again replaces the old entry.
     add(item) {
-        for (const old of this.#items.filter((other) => other.file === item.file)) this.#forget(old);
-        this.#items.unshift(item);
+        this.addAll([item]);
+    }
+
+    addAll(items) {
+        if (!items.length) return;
+        const files = new Map(items.map((item) => [item.file, item.id]));
+        const replaced = this.#items.filter((other) => files.has(other.file));
+        for (const old of replaced) this.#forget(old);
+        this.#items.unshift(...items);
         write('library.json', this.#items);
+        if (replaced.length) this.onReplace(new Map(replaced.map((old) => [old.id, files.get(old.file)])));
     }
 
     update(id, changes) {
@@ -178,11 +217,12 @@ class Library {
     }
 
     // Only forgets the entry, the downloaded file stays.
-    remove(id) {
-        const item = this.find(id);
-        if (!item) return;
-        this.#forget(item);
+    remove(...ids) {
+        const items = this.#items.filter((item) => ids.includes(item.id));
+        if (!items.length) return;
+        for (const item of items) this.#forget(item);
         write('library.json', this.#items);
+        this.onReplace(new Map(items.map((item) => [item.id, null])));
     }
 
     #forget(item) {

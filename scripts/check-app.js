@@ -1,5 +1,5 @@
 // Starts the built app like a user would, on a computer without ffmpeg, and checks that it sets
-// itself up, shows its window, can convert to MP3, and quits once the window is closed.
+// itself up, shows its window, can convert to every format, and quits once the window is closed.
 // Meant for GitHub Actions. With a file name after it, it also saves a picture of the window there.
 const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -73,8 +73,10 @@ async function main() {
     start();
     const window = await connect(await until('starts', findWindow, 60));
     await until('downloads what is missing', async () => {
-        const { result } = await window.run("window.ripflow.call('hello')");
-        const { setup } = result.state;
+        // The page may still be loading.
+        const answer = await window.run("window.ripflow?.call('hello')");
+        if (!answer) return false;
+        const { setup } = answer.result.state;
         if (setup.state === 'error') throw new Error(`Setup failed: ${setup.message}`);
         return setup.state === 'ready';
     }, 240);
@@ -83,8 +85,20 @@ async function main() {
     if (PICTURE) fs.writeFileSync(PICTURE, Buffer.from((await window.send('Page.captureScreenshot')).data, 'base64'));
 
     const ffmpeg = path.join(BIN, 'ffmpeg', 'ffmpeg');
-    execFileSync(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=duration=1', path.join(DATA, 'test.mp3')]);
-    console.log('ok  converts to MP3');
+    execFileSync(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=duration=1', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=320x240', '-c:v', 'mpeg4', path.join(DATA, 'test.mkv')]);
+    // Through the app itself, so that the ffmpeg it has downloaded needs to know all of them.
+    const formats = ['mp3', 'm4a', 'opus', 'ogg', 'flac', 'wav', 'mp4', 'mkv'];
+    const ask = (name, body) => window.run(`window.ripflow.call(${JSON.stringify(name)}, ${JSON.stringify(body ?? {})})`);
+    for (const format of formats) {
+        const { error } = await ask('convert', { paths: [path.join(DATA, 'test.mkv')], format, folder: path.join(DATA, 'converted') });
+        if (error) throw new Error(error);
+    }
+    await until(`converts to ${formats.join(', ')}`, async () => {
+        const { conversions, library } = (await ask('hello')).result;
+        const failed = conversions.find((job) => job.state === 'failed');
+        if (failed) throw new Error(`${failed.format}: ${failed.error}`);
+        return conversions.every((job) => job.state === 'done') && library.length === formats.length;
+    }, 60);
     execFileSync(path.join(BIN, 'yt-dlp' + (MAC ? '' : '.exe')), ['--version']);
     console.log('ok  yt-dlp runs');
 

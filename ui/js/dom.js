@@ -36,15 +36,19 @@ export function setIcon(button, name, label) {
     button.setAttribute('aria-label', label);
 }
 
-export const image = (src) => el('img', { src, alt: '', loading: 'lazy', draggable: 'false' });
+// A picture that can't be loaded makes room for the symbol behind it.
+export const image = (src) => el('img', { src, alt: '', loading: 'lazy', draggable: 'false', onerror: (event) => event.target.remove() });
 
 // --- Covers ---
 export const coverUrl = (src) => `/cover?src=${encodeURIComponent(src)}`;
-export const smaller = (src) => src.replace('/1000x1000bb.', '/200x200bb.').replace('/maxresdefault.', '/mqdefault.');
+export const smaller = (src) => src.replace('/1000x1000bb.', '/200x200bb.').replace('/maxresdefault.', '/mqdefault.').replace(/(sndcdn\.com\/.+)-(original|t500x500)\./, '$1-t200x200.');
+export const thumbnail = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+// A small picture of something that isn't in the library, or a symbol if there is none.
+export const picture = (src, symbol = 'library') => el('span', { class: 'picture' }, icon(symbol), src && image(coverUrl(smaller(src))));
 export const artUrl = (item) => `/art/${item.id}?v=${item.edited ?? 0}`;
 
 // The cover of something in the library, or a symbol if there is none.
-export const art = (item, className = 'cover') => el('span', { class: className }, icon(item.kind === 'video' ? 'video' : 'library'), item.hasCover && image(artUrl(item)));
+export const art = (item, className = 'cover') => el('span', { class: className }, icon(item.kind === 'video' ? 'video' : item.podcast ? 'podcasts' : 'library'), item.hasCover && image(artUrl(item)));
 
 export async function uploadPicture(file) {
     if (!file.type.startsWith('image/')) throw new Error('That is not a picture');

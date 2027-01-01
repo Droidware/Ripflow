@@ -8,19 +8,22 @@ const sum = (items) => items.reduce((total, item) => total + (item.size ?? 0), 0
 
 async function render() {
     if (current.view !== 'storage') return;
-    const { free, total, tools, covers, unfinished } = await call('storage');
+    const { free, total, tools, covers, unfinished, network, connected } = await call('storage');
+    if (current.view !== 'storage') return;
     const items = state.library.filter((item) => !item.missing);
-    const songs = items.filter((item) => item.kind === 'audio');
-    const videos = items.filter((item) => item.kind === 'video');
+    const podcasts = items.filter((item) => item.podcast);
+    const songs = items.filter((item) => item.kind === 'audio' && !item.podcast);
+    const videos = items.filter((item) => item.kind === 'video' && !item.podcast);
     const parts = [
         { name: 'Videos', className: 'videos', size: sum(videos), detail: plural(videos.length, 'file') },
         { name: 'Songs', className: 'songs', size: sum(songs), detail: plural(songs.length, 'file') },
+        { name: 'Podcasts', className: 'podcasts-part', size: sum(podcasts), detail: plural(podcasts.length, 'episode') },
         { name: 'Unfinished downloads', className: 'unfinished', size: unfinished, detail: 'Removed once they finish or are cancelled' },
         { name: 'Tools and covers', className: 'tools', size: tools + covers, detail: 'yt-dlp, ffmpeg and pictures' },
     ].filter((part) => part.size);
     const used = sum(parts);
 
-    const bar = el('div', { class: 'storage-bar', role: 'img', 'aria-label': `Ripflow uses ${formatSize(used)}` }, ...parts.map((part) => {
+    const bar = el('div', { class: 'storage-bar', role: 'img', 'aria-label': `${formatSize(used)} in total` }, ...parts.map((part) => {
         const node = el('div', { class: part.className, title: `${part.name}: ${formatSize(part.size)}` });
         node.style.flexGrow = part.size / used;
         return node;
@@ -32,7 +35,7 @@ async function render() {
     const largest = [...items].sort((a, b) => b.size - a.size).slice(0, 10);
 
     $('storage-content').replaceChildren(
-        el('div', { class: 'storage-total' }, el('strong', { text: formatSize(used) }), el('span', { text: `used by Ripflow. ${formatSize(free)} of ${formatSize(total)} is free on this disk.` })),
+        el('div', { class: 'storage-total' }, el('strong', { text: formatSize(used) }), el('span', { text: !connected ? 'used in total. The drive with your downloads is not connected.' : `used in total. ${formatSize(free)} of ${formatSize(total)} is free on ${network ? 'the network drive with your downloads' : 'the disk with your downloads'}.` })),
         bar,
         el('dl', { class: 'storage-parts' }, ...parts.map((part) => el('div', { class: part.className }, el('dt', { text: part.name }), el('dd', { text: formatSize(part.size) }), el('span', { text: part.detail })))),
         ...(largest.length ? [
