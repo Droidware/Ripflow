@@ -1,9 +1,9 @@
 // Runs a program and resolves to what it says. With errors, that's what it writes to its error output.
 const { spawn } = require('node:child_process');
 
-function run(command, args, input = null, { binary = false, errors: wantsErrors = false } = {}) {
+function run(command, args, input = null, { binary = false, errors: wantsErrors = false, env = process.env } = {}) {
     return new Promise((resolve, reject) => {
-        const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+        const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env });
         let errors = '';
         const output = [];
         child.stdout.on('data', (data) => output.push(data));

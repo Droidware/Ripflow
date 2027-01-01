@@ -3,10 +3,15 @@ import { state } from './app.js';
 import { $, el } from './dom.js';
 import { openEqualizer } from './equalizer.js';
 import { selectAll, stopSelecting, toggleLayout } from './library.js';
-import { changeVolume, likeThis, next, previous, seekBy, showNow, toggle, toggleMute, toggleRepeat, toggleShuffle } from './player.js';
+import { control } from './player.js';
 import { current, goBack, show } from './views.js';
 
 function search() {
+    if (['spotify', 'spotify-page'].includes(current.view)) {
+        show('spotify');
+        $('spotify-search').select();
+        return;
+    }
     if (current.view === 'podcasts') {
         $('podcast-search').select();
         return;
@@ -17,19 +22,19 @@ function search() {
 
 // mod is Ctrl, or Command on a Mac.
 const SHORTCUTS = [
-    ['Space', 'Play or pause', toggle],
-    ['mod+ArrowRight', 'Next song', next],
-    ['mod+ArrowLeft', 'Previous song', previous],
-    ['ArrowRight', 'Skip 5 seconds', () => seekBy(5)],
-    ['ArrowLeft', 'Go back 5 seconds', () => seekBy(-5)],
-    ['mod+ArrowUp', 'Louder', () => changeVolume(0.05)],
-    ['mod+ArrowDown', 'Quieter', () => changeVolume(-0.05)],
-    ['m', 'Mute', toggleMute],
-    ['s', 'Shuffle', toggleShuffle],
-    ['r', 'Repeat', toggleRepeat],
-    ['l', 'Add to favorites', likeThis],
+    ['Space', 'Play or pause', () => control('toggle')],
+    ['mod+ArrowRight', 'Next song', () => control('next')],
+    ['mod+ArrowLeft', 'Previous song', () => control('previous')],
+    ['ArrowRight', 'Skip 5 seconds', () => control('seekBy', 5)],
+    ['ArrowLeft', 'Go back 5 seconds', () => control('seekBy', -5)],
+    ['mod+ArrowUp', 'Louder', () => control('changeVolume', 0.05)],
+    ['mod+ArrowDown', 'Quieter', () => control('changeVolume', -0.05)],
+    ['m', 'Mute', () => control('toggleMute')],
+    ['s', 'Shuffle', () => control('shuffle')],
+    ['r', 'Repeat', () => control('repeat')],
+    ['l', 'Add to favorites', () => control('like')],
     ['e', 'Equalizer', openEqualizer],
-    ['q', 'What is playing, and the queue', () => showNow()],
+    ['q', 'What is playing, and the queue', () => control('showNow')],
     ['mod+l', 'Enter a link, or search', () => { show('get'); $('link').select(); }],
     ['mod+f', 'Search the library', search],
     ['mod+1', 'Get', () => show('get')],
@@ -39,7 +44,8 @@ const SHORTCUTS = [
     ['mod+5', 'Albums', () => show('albums')],
     ['mod+6', 'Playlists', () => show('playlists')],
     ['mod+7', 'Podcasts', () => show('podcasts')],
-    ['mod+8', 'Convert', () => show('convert')],
+    ['mod+8', 'Spotify', () => show('spotify')],
+    ['mod+9', 'Convert', () => show('convert')],
     ['mod+,', 'Settings', () => show('settings')],
     ['g', 'Grid or list', toggleLayout],
     ['mod+a', 'Select everything in the library', selectAll],
@@ -61,7 +67,7 @@ document.addEventListener('keydown', (event) => {
     if (document.querySelector('dialog[open], #menu:popover-open') || event.altKey) return;
     const typing = event.target.closest('input:not([type="range"], [type="checkbox"], [type="radio"]), textarea, select');
     if (event.key === 'Escape') {
-        if (!$('now').hidden) showNow(false);
+        if (document.body.classList.contains('now-open')) control('showNow', false);
         else if (typing) event.target.blur();
         else if (stopSelecting()) return;
         else goBack();

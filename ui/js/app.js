@@ -11,6 +11,8 @@ export const state = {
     podcasts: [],
     folders: { folders: [], progress: null },
     conversions: [],
+    spotify: { state: 'off', player: { state: 'off' } },
+    spotifyNow: { item: null, queue: [] },
 };
 
 const handlers = new Map();

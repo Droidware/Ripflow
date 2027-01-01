@@ -1,6 +1,6 @@
 {
   "name": "ripflow",
-  "version": "5.1.1",
+  "version": "5.2.0",
   "description": "Save songs, videos and podcasts from many sites, with proper tags and cover art",
   "main": "src/main.js",
   "private": true,

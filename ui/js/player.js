@@ -28,6 +28,23 @@ function savePosition() {
     remember('positions', positions);
 }
 
+// Spotify has a player of its own. While that is the one in use, the keys and the system control it.
+let other = null;
+export function useOther(controls) {
+    if (other === controls) return;
+    other = controls;
+    if (other) {
+        sound.pause();
+        showNow(false);
+    }
+    renderEntry();
+}
+function takeBack() {
+    const was = other;
+    other = null;
+    was?.leave();
+}
+
 const remaining = () => queue.slice(index + 1);
 export const nowPlaying = () => entry;
 export const isPlaying = (id) => entry?.id === id && !sound.paused;
@@ -54,6 +71,7 @@ function load(item, at = positions[item.id] ?? 0) {
     show(item);
 }
 function start(item) {
+    takeBack();
     load(item);
     sound.play();
 }
@@ -116,8 +134,12 @@ export function enqueue(items, next = false) {
 
 export function toggle() {
     if (!entry) return;
-    if (sound.paused) sound.play();
-    else sound.pause();
+    if (!sound.paused) {
+        sound.pause();
+        return;
+    }
+    takeBack();
+    sound.play();
 }
 
 // What follows by itself. Songs that are gone are passed over.
@@ -230,10 +252,10 @@ onSound('change', () => {
 });
 
 const { mediaSession } = navigator;
-mediaSession.setActionHandler('play', toggle);
-mediaSession.setActionHandler('pause', toggle);
-mediaSession.setActionHandler('nexttrack', next);
-mediaSession.setActionHandler('previoustrack', previous);
+mediaSession.setActionHandler('play', () => control('toggle'));
+mediaSession.setActionHandler('pause', () => control('toggle'));
+mediaSession.setActionHandler('nexttrack', () => control('next'));
+mediaSession.setActionHandler('previoustrack', () => control('previous'));
 
 // --- Listening history, favorites and what other parts of the system show ---
 const ENOUGH = 30; // Seconds, or half of a short song
@@ -244,7 +266,11 @@ function countHeard(seconds) {
     heard += seconds;
 }
 
-function tellApp() {
+export function tellApp() {
+    if (other) {
+        call('playing', other.now()).catch(() => {});
+        return;
+    }
     const { id, title, artist, liked } = entry ?? {};
     call('playing', { id, title, artist, liked: Boolean(liked), paused: sound.paused, at: sound.time }).catch(() => {});
 }
@@ -262,7 +288,7 @@ for (const button of document.querySelectorAll('[data-like]')) button.addEventLi
 // From the icon next to the clock, or the menu bar
 on('control', (name) => {
     if (name === 'hidden') $('movie').pause();
-    else ({ toggle, next, previous, like: likeThis })[name]?.();
+    else if (['toggle', 'next', 'previous', 'like'].includes(name)) control(name);
 });
 
 // --- Showing it ---
@@ -289,7 +315,7 @@ function render() {
 onSound('change', render);
 
 function renderEntry() {
-    $('player').hidden = !entry;
+    $('player').hidden = !entry || Boolean(other);
     tellApp();
     renderLiked();
     if (entry) {
@@ -311,7 +337,8 @@ function updateBackdrop() {
         refreshBackdrop();
         return;
     }
-    setBackdrop(entry?.hasCover ? artUrl(entry) : null);
+    // Spotify doesn't want its pictures to be changed.
+    setBackdrop(entry?.hasCover && !other ? artUrl(entry) : null);
 }
 onView(updateBackdrop);
 
@@ -344,7 +371,7 @@ function seekTo(time) {
 
 // --- Large view and queue ---
 export function showNow(open = $('now').hidden) {
-    if (open && !entry) return;
+    if (open && (!entry || other)) return;
     $('now').hidden = !open;
     document.body.classList.toggle('now-open', open);
     updateBackdrop();
@@ -468,6 +495,10 @@ on('settings', (settings) => {
     normalize = settings.normalize;
 });
 
+// For the keys and the system, which don't know what is playing.
+const OWN = { toggle, next, previous, seekBy, showNow, changeVolume, toggleMute, shuffle: toggleShuffle, repeat: toggleRepeat, like: likeThis };
+export const control = (name, value) => (other ?? OWN)[name](value);
+
 // --- Videos ---
 let movie = null;
 let watched = 0;
@@ -475,6 +506,7 @@ function playVideo(item) {
     movie = item;
     watched = 0;
     sound.pause();
+    other?.pause();
     $('movie').hidden = false;
     $('movie-error').hidden = true;
     $('movie').src = `/media/${item.id}`;

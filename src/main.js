@@ -1,5 +1,5 @@
 // The app itself: its window, the icons in the taskbar and tray, and everything else from the system.
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, shell, Tray } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, safeStorage, shell, Tray } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -86,6 +86,7 @@ function openWindow() {
         window = null;
         playing = {};
         core.playing({});
+        core.pauseSpotify();
         ready = false;
         updateTray();
         checkIdle();
@@ -217,6 +218,15 @@ const desktop = {
         await shell.openPath(folder);
     },
     trash: (file) => shell.trashItem(file),
+    spotify: {
+        open: (url) => shell.openExternal(url),
+        focus: openWindow,
+        // On a Mac, this would ask for a password after every update, because Ripflow isn't signed.
+        ...(MAC ? {} : {
+            protect: (text) => safeStorage.encryptString(text).toString('base64'),
+            unprotect: (text) => safeStorage.decryptString(Buffer.from(text, 'base64')),
+        }),
+    },
     quit() {
         // The new version must not take this one for a running Ripflow.
         app.releaseSingleInstanceLock();

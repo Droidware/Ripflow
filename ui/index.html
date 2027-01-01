@@ -51,6 +51,7 @@
         <symbol id="i-liked" viewBox="0 0 24 24"><path d="M12 19.500S4.500 15 4.500 9.700A4.100 4.100 0 0 1 12 7.300a4.100 4.100 0 0 1 7.500 2.400C19.500 15 12 19.500 12 19.500z" fill="currentColor"/></symbol>
         <symbol id="i-recent" viewBox="0 0 24 24"><path d="M4.500 12a7.800 7.800 0 1 0 2.300-5.500L4.500 8.800M4.500 4.500v4.300h4.300M12 8v4.300l3 1.800"/></symbol>
         <symbol id="i-equalizer" viewBox="0 0 24 24"><path d="M6 4.500v6M6 15.500v4M12 4.500v2M12 11.500v8M18 4.500v8M18 17.500v2"/><circle cx="6" cy="13" r="2.300"/><circle cx="12" cy="9" r="2.300"/><circle cx="18" cy="15" r="2.300"/></symbol>
+        <symbol id="i-spotify" viewBox="0 0 24 24"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></symbol>
         <symbol id="i-check" viewBox="0 0 24 24"><path d="M5.500 12.500l4.500 4.500 9-10"/></symbol>
     </svg>
 
@@ -71,6 +72,7 @@
             <button type="button" data-view="albums"><svg><use href="#i-albums"/></svg><span>Albums</span></button>
             <button type="button" data-view="playlists"><svg><use href="#i-playlists"/></svg><span>Playlists</span></button>
             <button type="button" data-view="podcasts"><svg><use href="#i-podcasts"/></svg><span>Podcasts</span><b id="podcasts-count" hidden></b></button>
+            <button type="button" data-view="spotify"><svg><use href="#i-spotify"/></svg><span>Spotify</span></button>
             <hr>
             <button type="button" data-view="storage"><svg><use href="#i-storage"/></svg><span>Storage</span></button>
             <button type="button" data-view="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></button>
@@ -296,6 +298,17 @@
             <div id="podcasts-content"></div>
         </div>
 
+        <!-- Spotify -->
+        <div id="view-spotify" class="view" hidden>
+            <form id="spotify-form" class="head">
+                <h2>Spotify</h2>
+                <label class="search"><svg><use href="#i-search"/></svg><input id="spotify-search" type="search" placeholder="Search on Spotify" aria-label="Search on Spotify"></label>
+                <button id="spotify-more" class="icon" type="button" title="More" aria-label="More"><svg><use href="#i-more"/></svg></button>
+            </form>
+            <p id="spotify-player" role="status" hidden></p>
+            <div id="spotify-content"></div>
+        </div>
+
         <!-- Converter -->
         <div id="view-convert" class="view" hidden>
             <div class="head"><h2>Convert</h2></div>
@@ -415,6 +428,53 @@
             <button id="player-close" class="icon" type="button" title="Stop" aria-label="Stop"><svg><use href="#i-close"/></svg></button>
         </div>
     </footer>
+
+    <footer id="stream" aria-label="Spotify player" hidden>
+        <button id="stream-open" type="button" aria-label="Show what is playing">
+            <span class="player-art"><svg><use href="#i-library"/></svg><img id="stream-art" alt=""></span>
+            <span class="player-text"><strong id="stream-title"></strong><span id="stream-artist"></span></span>
+        </button>
+        <div class="player-middle">
+            <div class="controls">
+                <button class="icon toggle" type="button" data-spotify="shuffle"></button>
+                <button class="icon" type="button" data-spotify="previous"></button>
+                <button class="icon solid" type="button" data-spotify="toggle"></button>
+                <button class="icon" type="button" data-spotify="next"></button>
+                <button class="icon toggle" type="button" data-spotify="repeat"></button>
+            </div>
+            <div class="seek"><span class="time" data-spotify-now>0:00</span><input type="range" min="0" max="1000" value="0" data-spotify-seek aria-label="Position"><span class="time" data-spotify-total></span></div>
+        </div>
+        <div class="player-end">
+            <button class="icon toggle" type="button" data-spotify="like"></button>
+            <button class="icon" type="button" data-spotify="open" title="Open in Spotify" aria-label="Open in Spotify"><svg><use href="#i-spotify"/></svg></button>
+            <button id="stream-mute" class="icon" type="button" data-spotify="toggleMute"></button>
+            <input id="stream-volume" type="range" min="0" max="100" value="100" aria-label="Volume">
+            <button class="icon" type="button" data-spotify="showNow" title="Queue (Q)" aria-label="Queue"><svg><use href="#i-queue"/></svg></button>
+            <button class="icon" type="button" data-spotify="stop" title="Stop" aria-label="Stop"><svg><use href="#i-close"/></svg></button>
+        </div>
+    </footer>
+
+    <section id="stream-now" aria-label="Now playing on Spotify" hidden>
+        <button id="stream-close" class="icon" type="button" title="Close (Esc)" aria-label="Close"><svg><use href="#i-down"/></svg></button>
+        <div class="now-main">
+            <div class="now-art"><svg><use href="#i-library"/></svg><img id="stream-big" alt=""></div>
+            <h2 id="stream-big-title"></h2>
+            <p id="stream-big-artist"></p>
+            <div class="now-extra"><button class="icon toggle" type="button" data-spotify="like"></button><button class="icon" type="button" data-spotify="open" title="Open in Spotify" aria-label="Open in Spotify"><svg><use href="#i-spotify"/></svg></button></div>
+            <div class="seek"><span class="time" data-spotify-now>0:00</span><input type="range" min="0" max="1000" value="0" data-spotify-seek aria-label="Position"><span class="time" data-spotify-total></span></div>
+            <div class="controls">
+                <button class="icon toggle" type="button" data-spotify="shuffle"></button>
+                <button class="icon" type="button" data-spotify="previous"></button>
+                <button class="icon solid" type="button" data-spotify="toggle"></button>
+                <button class="icon" type="button" data-spotify="next"></button>
+                <button class="icon toggle" type="button" data-spotify="repeat"></button>
+            </div>
+        </div>
+        <div class="now-queue">
+            <div class="head small"><h3>Next up</h3></div>
+            <ul id="stream-queue"></ul>
+        </div>
+    </section>
 
     <section id="now" aria-label="Now playing" hidden>
         <button id="now-close" class="icon" type="button" title="Close (Esc)" aria-label="Close"><svg><use href="#i-down"/></svg></button>

@@ -17,7 +17,7 @@ Save songs, videos and podcasts from YouTube, Spotify links, SoundCloud and many
 **Downloading**
 
 - **Takes links from many sites.** YouTube, SoundCloud, Bandcamp, the Internet Archive, direct links to files and [many more](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). You can also just search for a song by its name.
-- **Understands Spotify links** to songs, albums and playlists, and finds the same recordings on YouTube. [How that works](#how-does-spotify-work)
+- **Understands Spotify links** to songs, albums and playlists, and finds the same recordings on YouTube. [How that works](#how-do-i-save-songs-from-spotify-links)
 - **Finds the song details for you.** Title, artist, album, year, track number, genre and cover are filled in and saved inside the MP3 or M4A. Pick another release, edit any field, or use a picture of your own as the cover.
 - **Downloads video in any quality there is**, up to 4K and beyond, as MP4. Subtitles can be put inside the video, and saved as an .srt file too.
 - **Saves only a part** of a song or video, if that's all you need.
@@ -48,6 +48,7 @@ Save songs, videos and podcasts from YouTube, Spotify links, SoundCloud and many
 - **Has an equalizer** with 14 ready-made sounds, and one you can make yourself.
 - **Keeps your favorites** and remembers what you played, and what you played most.
 - **Keeps playing in the background** after you close the window, and can start with Windows.
+- **Plays your Spotify** in a tab of its own: your playlists, liked songs and albums, and everything you search for. This needs Spotify Premium. [How to connect it](#how-do-i-connect-spotify)
 - **Shows what you play on Discord**, if you turn that on. [How to set it up](#how-do-i-show-what-i-play-on-discord)
 - **Looks the way you like.** It takes its colors from the artwork, and has eight themes besides light and dark, any accent color, and themes you make yourself.
 - **Shows what uses your storage**, and removes what you don't need anymore.
@@ -135,11 +136,24 @@ This version saves both the video and the song for each link. Lists and podcasts
 
 ## Questions
 
-### How does Spotify work?
+### How do I save songs from Spotify links?
 
 Spotify protects its sound against copying, and Ripflow doesn't get around that. It reads what Spotify shows publicly: title, artist, album and cover. Then it looks for the same recording on YouTube and saves that one. This is right most of the time. For a single song you can see which video was chosen, and take another one. If nothing seems to be the same recording, Ripflow says so instead of saving the wrong song.
 
-There is no need for a Spotify account. Private playlists don't work, and Spotify only shows the first 100 songs of a playlist. Podcasts from Spotify don't work either, but most of them can be found under **Podcasts**.
+There is no need for a Spotify account for this. Private playlists don't work, and Spotify only shows the first 100 songs of a playlist. Podcasts from Spotify don't work either, but most of them can be found under **Podcasts**.
+
+### How do I connect Spotify?
+
+Open **Spotify** in Ripflow and follow the four steps there. They take a few minutes, and you do them once. You need Spotify Premium, and Windows or a Mac with an Apple chip.
+
+1. Create an app on [Spotify's page for developers](https://developer.spotify.com/dashboard) with `http://127.0.0.1:8888/callback` as its redirect URI, and copy its client ID. Spotify wants everyone to use their own.
+2. Sign in to Spotify in your browser. Ripflow never sees your password.
+3. Create a key for [Soloist](https://developer.spotify.com/dashboard/soloist), Spotify's own player without a window. Ripflow downloads Soloist from Spotify, and the sound comes from there.
+4. Choose **Ripflow** in the list of devices in the Spotify app.
+
+Songs from Spotify are only played, never saved. The equalizer, crossfade, listening history and Discord are for your own library and don't apply to them. Ripflow isn't made or approved by Spotify. Its rules don't like apps that also play music from elsewhere, so it could end the access at some point.
+
+To undo it, choose **Disconnect Spotify** in the menu of the tab. You can also remove the app in your Spotify account.
 
 ### How do I show what I play on Discord?
 
@@ -182,7 +196,7 @@ Sites change often, above all YouTube. Ripflow checks for a newer yt-dlp and tri
 <details>
 <summary><strong>What is sent over the internet?</strong></summary>
 
-Your links and searches go to the site they are for. Spotify links go to Spotify, and the title and artist of those songs to YouTube. Podcast searches go to Apple's public directory, and the feeds of podcasts you follow are read once an hour while Ripflow is open. The title and artist go to Apple's public music search to find the song details, which you can turn off in the settings. The app asks GitHub for new versions of Ripflow, which you can turn off too. yt-dlp, ffmpeg and Deno are downloaded from GitHub. Links you copy are only looked at if you turn that on, and never leave your computer. What you play goes to Discord only if you turn that on. Your listening history stays on your computer. Ripflow itself runs only on your computer.
+Your links and searches go to the site they are for. Spotify links go to Spotify, and the title and artist of those songs to YouTube. Podcast searches go to Apple's public directory, and the feeds of podcasts you follow are read once an hour while Ripflow is open. The title and artist go to Apple's public music search to find the song details, which you can turn off in the settings. The app asks GitHub for new versions of Ripflow, which you can turn off too. yt-dlp, ffmpeg and Deno are downloaded from GitHub. Links you copy are only looked at if you turn that on, and never leave your computer. What you play goes to Discord only if you turn that on. If you connect Spotify, what you open, search for and play in that tab goes to Spotify, and its player is downloaded from there. Your sign-in stays on your computer. Your listening history stays on your computer. Ripflow itself runs only on your computer.
 </details>
 
 ## Development

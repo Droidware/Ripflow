@@ -11,6 +11,7 @@ import './listening.js';
 import './podcasts.js';
 import './settings.js';
 import './shortcuts.js';
+import './spotify.js';
 import './storage.js';
 import './themes.js';
 import { onView } from './views.js';

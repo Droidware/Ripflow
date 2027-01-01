@@ -21,6 +21,7 @@ const { BIN_DIR, DATA_DIR, PACKAGED } = require('./paths');
 const { Playlists } = require('./playlists');
 const podcasts = require('./podcasts');
 const { COVERS_DIR, Library, Settings, checkFormat } = require('./store');
+const { createStreaming, fetchPicture } = require('./streaming');
 const tools = require('./tools');
 const updates = require('./updates');
 const { getVideoId, isId, isWebAddress, isYoutubeId, parseInput } = require('./url');
@@ -95,6 +96,7 @@ function createCore({ send, desktop }) {
     const converter = new Converter();
     const isUnfinished = (file) => [DATA_DIR, path.join(settings.folder, '.ripflow')].some((folder) => isInside(file, folder)) || /\.(tagging|part|temp)\.\w+$/i.test(file);
     const importer = new Importer(library, isUnfinished);
+    const spotify = createStreaming({ broadcast, system: desktop.spotify, volume: () => settings.all.volume });
     let setup = { state: 'working' };
     let update = null; // The version that is ready to be used
 
@@ -111,6 +113,7 @@ function createCore({ send, desktop }) {
         podcasts: () => subscriptions.list(),
         folders: () => ({ folders: importer.folders(), progress: importer.progress }),
         conversions: () => converter.list(),
+        ...spotify.topics,
     };
     const pending = new Set();
     function broadcast(topic) {
@@ -436,6 +439,9 @@ function createCore({ send, desktop }) {
             broadcast('settings');
         },
 
+        // --- Spotify ---
+        ...spotify.api,
+
         // --- Listening ---
         like({ ids, liked }) {
             library.like(ids, Boolean(liked));
@@ -626,6 +632,7 @@ function createCore({ send, desktop }) {
             const image = await covers.fetchCover(url.searchParams.get('src') ?? '');
             return new Response(image, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=3600' } });
         }
+        if (section === 'spotify') return fetchPicture(url.searchParams.get('src'));
         const item = library.find(id);
         if (item && section === 'art') return mediaResponse(library.coverPath(id));
         if (item && section === 'media') return mediaResponse(item.file, range);
@@ -643,7 +650,9 @@ function createCore({ send, desktop }) {
             const item = id && !paused ? library.find(id) : null;
             profile.show(item ? discord.describe({ ...item, picture: publicPicture(item) }, Number(at) || 0) : null);
         },
+        pauseSpotify: () => spotify.pause(),
         close() {
+            spotify.close();
             profile.close();
             jobs.close();
             converter.close();
