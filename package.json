@@ -23,5 +23,8 @@
   "devDependencies": {
     "@electron/packager": "^20.3.1",
     "electron": "^45.8.3"
+  },
+  "overrides": {
+    "glob": "^15.0.14"
   }
 }
