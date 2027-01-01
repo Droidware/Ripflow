@@ -6,6 +6,8 @@
 
 Save songs, videos and podcasts from YouTube, Spotify links, SoundCloud and many other sites, and keep them in one library.
 
+**[Website](https://droidware.github.io/Ripflow/)** · **[Download](https://github.com/Droidware/Ripflow/releases/latest)**
+
 <img src="docs/song.webp" alt="A song in Ripflow, with its album cover, title, artist, album, year, track and genre filled in" width="840">
 
 </div>
@@ -173,7 +175,7 @@ Your links and searches go to the site they are for. Spotify links go to Spotify
 | `npm test` | Runs the tests |
 | `npm run build` | Builds the app for the system it runs on |
 
-The app is plain JavaScript in [Electron](https://www.electronjs.org), without any runtime packages. `src` has the app and the downloads, `ui` has the window and `scripts` has the build.
+The app is plain JavaScript in [Electron](https://www.electronjs.org), without any runtime packages. `src` has the app and the downloads, `ui` has the window, `scripts` has the build and `docs` has the website.
 
 ### Publishing a release
 

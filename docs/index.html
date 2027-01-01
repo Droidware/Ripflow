@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ripflow: save songs, videos and podcasts</title>
+    <meta name="description" content="A free app for Windows and Mac that saves songs, videos and podcasts from YouTube, SoundCloud and many other sites, with the right title, artist and cover.">
+    <meta name="theme-color" content="#ff7a2f">
+    <meta name="darkreader-lock">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Ripflow">
+    <meta property="og:description" content="Save songs, videos and podcasts, with the right title, artist and cover. Free, for Windows and Mac.">
+    <meta property="og:url" content="https://droidware.github.io/Ripflow/">
+    <meta property="og:image" content="https://droidware.github.io/Ripflow/share.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="canonical" href="https://droidware.github.io/Ripflow/">
+    <link rel="icon" href="icon.svg">
+    <link rel="preload" href="onest.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="site.css">
+    <script type="module" src="site.js"></script>
+</head>
+<body>
+    <header id="top">
+        <nav class="wrap" aria-label="Main">
+            <a class="brand" href="#top"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16"/><path d="M42 11C20 17 44 29 32 39v11M17 36l15 15 15-15"/></svg>ripflow</a>
+            <a class="wide" href="#app">The app</a>
+            <a class="wide" href="#install">Install</a>
+            <a class="wide" href="#questions">Questions</a>
+            <a href="https://github.com/Droidware/Ripflow">GitHub</a>
+        </nav>
+
+        <canvas id="waves" aria-hidden="true"></canvas>
+
+        <div class="wrap hero">
+            <div>
+                <h1>Paste a link. Keep the song.</h1>
+                <p class="lead">Ripflow saves songs, videos and podcasts from YouTube, SoundCloud and many other sites to your computer, with the right title, artist and cover. It's free and open source.</p>
+                <div class="get">
+                    <a class="button" data-system="windows" href="https://github.com/Droidware/Ripflow/releases/latest/download/Ripflow.exe">Download for Windows</a>
+                    <a class="button second" data-system="mac" href="https://github.com/Droidware/Ripflow/releases/latest/download/Ripflow-mac.zip">Download for Mac</a>
+                </div>
+            </div>
+
+            <div class="player">
+                <img id="cover" src="songs/investigations.webp" width="720" height="720" alt="">
+                <div class="now">
+                    <button type="button" id="play" aria-label="Play Investigations"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M8 5.5v13l10.500-6.500z"/><path class="off" d="M8.500 6v12M15.500 6v12"/></svg></button>
+                    <p><strong id="song">Investigations</strong><span>Kevin MacLeod</span></p>
+                    <div id="songs" role="group" aria-label="Choose a song"></div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <section class="dark">
+            <div class="wrap details">
+                <div>
+                    <h2>It fills in what the site leaves out</h2>
+                    <p>Ripflow looks up the real release and saves its details and cover inside the file, so the song looks right in any player. Anything it gets wrong, you can change.</p>
+                    <table>
+                        <thead><tr><td></td><th scope="col">On YouTube</th><th scope="col">In your library</th></tr></thead>
+                        <tbody>
+                            <tr><th scope="row">Title</th><td>Local Elevator</td><td>Local Forecast Elevator</td></tr>
+                            <tr><th scope="row">Artist</th><td>Kevin MacLeod - Topic</td><td>Kevin MacLeod</td></tr>
+                            <tr><th scope="row">Album</th><td><i>missing</i></td><td>Robotik Party</td></tr>
+                            <tr><th scope="row">Year</th><td><i>missing</i></td><td>2014</td></tr>
+                            <tr><th scope="row">Track</th><td><i>missing</i></td><td>11 of 16</td></tr>
+                            <tr><th scope="row">Genre</th><td><i>missing</i></td><td>Electronic</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <img class="shot" src="song.webp" width="1680" height="1111" loading="lazy" alt="A song in Ripflow with its album cover, title, artist, album, year, track and genre filled in">
+            </div>
+        </section>
+
+        <section class="sources">
+            <div class="wrap">
+                <h2>Where it takes links from</h2>
+                <ul>
+                    <li>YouTube</li><li>SoundCloud</li><li>Spotify*</li><li>Bandcamp</li><li>Apple Podcasts</li><li>Internet Archive</li>
+                    <li><a href="https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md">and many more</a></li>
+                </ul>
+                <p>Whole playlists, albums and lots of links at once work too. No link? Search by name.</p>
+                <p>*Spotify's own sound is protected, and Ripflow doesn't get around that. It reads the song details from Spotify and saves the same recording from YouTube. <a href="#spotify">More about this</a></p>
+            </div>
+        </section>
+
+        <section id="app" class="dark">
+            <div class="wrap">
+                <h2>Have a look around</h2>
+                <div class="tour">
+                    <div id="tabs" role="group" aria-label="Parts of the app">
+                        <button type="button" data-shot="library" data-alt="The library with a grid of covers and the player at the bottom" aria-pressed="true"><strong>Library</strong><span>Everything you saved, and the music and videos you already had. Ripflow can watch folders for new files.</span></button>
+                        <button type="button" data-shot="playing" data-alt="A large album cover with the player controls, next to the queue" aria-pressed="false"><strong>Player</strong><span>With a queue, shuffle and repeat. The window takes its colors from the cover.</span></button>
+                        <button type="button" data-shot="video" data-alt="A video with a choice of qualities and subtitles, and a part of it selected" aria-pressed="false"><strong>Video</strong><span>Pick the quality, up to 4K and beyond. Add subtitles, or save only a part.</span></button>
+                        <button type="button" data-shot="downloads" data-alt="Four downloads, two of them running, one waiting and one paused" aria-pressed="false"><strong>Downloads</strong><span>Pause, reorder and limit them. They continue after a restart.</span></button>
+                        <button type="button" data-shot="playlist" data-alt="A playlist with its songs and a cover made of four others" aria-pressed="false"><strong>Playlists</strong><span>Put songs and videos from anywhere in your library together.</span></button>
+                        <button type="button" data-shot="convert" data-alt="Four songs in the converter with a choice of formats and qualities" aria-pressed="false"><strong>Converter</strong><span>MP3, M4A, Opus, OGG, FLAC, WAV, MP4 and MKV. Your originals stay as they are.</span></button>
+                        <button type="button" data-shot="artist" data-alt="The page of an artist in the light theme, with albums and buttons to play or shuffle" aria-pressed="false"><strong>Artists</strong><span>Browse by artist or album. This is the light theme.</span></button>
+                    </div>
+                    <img id="shot" class="shot" src="library.webp" width="1680" height="1111" loading="lazy" alt="The library with a grid of covers and the player at the bottom">
+                    <p id="about" aria-live="polite"></p>
+                </div>
+                <dl>
+                    <div><dt>Podcasts</dt><dd>Follow a show and get new episodes by themselves. Long ones continue where you stopped.</dd></div>
+                    <div><dt>Many at once</dt><dd>Select several songs to set their album, artist, year or cover together.</dd></div>
+                    <div><dt>Network drives</dt><dd>Keep your library on one. If it's away for a while, your songs stay in the list.</dd></div>
+                    <div><dt>Private</dt><dd>Ripflow runs on your computer, without an account. Links and searches only go to the sites they are for.</dd></div>
+                </dl>
+            </div>
+        </section>
+
+        <section id="install" class="light">
+            <div class="wrap">
+                <h2>Install it</h2>
+                <div class="systems">
+                    <div data-system="windows">
+                        <h3>Windows</h3>
+                        <ol>
+                            <li>Download <b>Ripflow.exe</b> and put it in a folder of its own.</li>
+                            <li>Open it. There is nothing else to install.</li>
+                            <li>If Windows warns you about an unknown publisher, choose <b>More info</b>, then <b>Run anyway</b>.</li>
+                        </ol>
+                        <a class="button" href="https://github.com/Droidware/Ripflow/releases/latest/download/Ripflow.exe">Download for Windows</a>
+                    </div>
+                    <div data-system="mac">
+                        <h3>Mac</h3>
+                        <ol>
+                            <li>Download <b>Ripflow-mac.zip</b>, open it and move Ripflow to your Applications. It needs an Apple chip and macOS 13.5 or newer.</li>
+                            <li>Open Ripflow, and close the warning.</li>
+                            <li>In <b>System Settings</b>, go to <b>Privacy &amp; Security</b>, scroll down and choose <b>Open Anyway</b>.</li>
+                        </ol>
+                        <a class="button" href="https://github.com/Droidware/Ripflow/releases/latest/download/Ripflow-mac.zip">Download for Mac</a>
+                    </div>
+                </div>
+                <p>The warnings appear because Ripflow isn't signed with a paid developer certificate. The first start takes a moment, because Ripflow downloads the tools it needs. After that, it tells you when there's a new version.</p>
+            </div>
+        </section>
+
+        <section id="questions" class="light">
+            <div class="wrap questions">
+                <h2>Questions</h2>
+                <div>
+                    <details id="spotify">
+                        <summary>How does Spotify work?</summary>
+                        <p>Ripflow reads what Spotify shows publicly: title, artist, album and cover. Then it looks for the same recording on YouTube and saves that one. This is right most of the time, and for a single song you can choose another video. If nothing seems to match, Ripflow says so instead of saving the wrong song.</p>
+                        <p>You don't need a Spotify account. Private playlists and Spotify podcasts don't work, and Spotify only shows the first 100 songs of a playlist.</p>
+                    </details>
+                    <details>
+                        <summary>MP3 or M4A?</summary>
+                        <p>MP3 plays everywhere. M4A usually keeps the sound exactly as YouTube has it, without converting it again.</p>
+                    </details>
+                    <details>
+                        <summary>A download failed. What now?</summary>
+                        <p>Sites change often, above all YouTube. Ripflow looks for a fix and tries again by itself. If it still fails, try again later from the history in Downloads, or <a href="https://github.com/Droidware/Ripflow/issues">report it</a>.</p>
+                    </details>
+                    <details>
+                        <summary>What is sent over the internet?</summary>
+                        <p>Your links and searches go to the site they are for. The title and artist go to Apple's public music search to find the song details, and Ripflow asks GitHub for new versions. You can turn both off. The <a href="https://github.com/Droidware/Ripflow#questions">full list is on GitHub</a>.</p>
+                    </details>
+                    <details>
+                        <summary>Does it run on Linux?</summary>
+                        <p>There is no ready-made download, but you can <a href="https://github.com/Droidware/Ripflow#getting-started">run it from the code</a>.</p>
+                    </details>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="wrap">
+            <p>Only download what you have the right to.</p>
+            <ul>
+                <li><a href="https://github.com/Droidware/Ripflow">Code</a></li>
+                <li><a href="https://github.com/Droidware/Ripflow/releases">All versions</a></li>
+                <li><a href="https://github.com/Droidware/Ripflow/issues">Report a problem</a></li>
+                <li><a href="https://github.com/Droidware/Ripflow/blob/main/LICENSE">License</a></li>
+            </ul>
+            <p class="small">Music: "Investigations", "Thief in the Night" and "Fluffing a Duck" by Kevin MacLeod (<a href="https://incompetech.com">incompetech.com</a>), shortened, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons: By Attribution 4.0</a>. The screenshots also show open films by <a href="https://studio.blender.org/films/">Blender</a>, under Creative Commons Attribution licenses. Ripflow isn't connected to any of the sites it works with.</p>
+        </div>
+    </footer>
+    <audio id="audio" preload="none"></audio>
+</body>
+</html>
