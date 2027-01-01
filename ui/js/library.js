@@ -4,12 +4,13 @@ import { editMany } from './bulk.js';
 import { stageItems } from './convert.js';
 import { $, art, ask, attempt, el, formatSize, formatTime, icon, iconButton, openMenu, plural, setIcon } from './dom.js';
 import { edit } from './editor.js';
-import { enqueue, isPlaying, play, playAll, releaseAny } from './player.js';
+import { listeningPages } from './listening.js';
+import { enqueue, isPlaying, like, play, playAll, releaseAny } from './player.js';
 import { choosePlaylist, playlistPages } from './playlists.js';
 import { current, goBack, onView, show } from './views.js';
 
-const VIEWS = ['library', 'artists', 'albums', 'playlists', 'artist', 'album', 'playlist'];
-const TITLES = { library: 'Library', artists: 'Artists', albums: 'Albums', playlists: 'Playlists' };
+const VIEWS = ['library', 'favorites', 'recent', 'artists', 'albums', 'playlists', 'artist', 'album', 'playlist'];
+const TITLES = { library: 'Library', recent: 'Recently played', artists: 'Artists', albums: 'Albums', playlists: 'Playlists' };
 const PART = 200; // Long lists grow while scrolling
 let layout = remember('layout') ?? 'grid';
 $('sort').value = remember('sort') ?? 'added';
@@ -102,6 +103,7 @@ const SELECTION = {
     more: (items, button) => openMenu(button, [
         { icon: 'next', text: 'Play next', run: () => enqueue(items, true) },
         { icon: 'queue', text: 'Add to queue', run: () => enqueue(items) },
+        items.every((item) => item.liked) ? { icon: 'liked', text: 'Remove from favorites', run: () => like(items, false) } : { icon: 'like', text: 'Add to favorites', run: () => like(items, true) },
         null,
         { icon: 'close', text: 'Remove from library', run: async () => { await attempt('forget', { ids: items.map((item) => item.id) }); stopSelecting(); } },
         { icon: 'trash', text: `Delete ${plural(items.length, 'file')}`, danger: true, run: () => trash(...items) },
@@ -123,6 +125,7 @@ function itemMenu(at, item, others, playlist) {
         there && song && { icon: 'next', text: 'Play next', run: () => enqueue([item], true) },
         there && song && { icon: 'queue', text: 'Add to queue', run: () => enqueue([item]) },
         there && null,
+        item.liked ? { icon: 'liked', text: 'Remove from favorites', run: () => like([item], false) } : { icon: 'like', text: 'Add to favorites', run: () => like([item], true) },
         { icon: 'playlists', text: 'Add to playlist…', run: () => choosePlaylist(at, [item]) },
         playlist && { icon: 'close', text: 'Remove from this playlist', run: () => attempt('removeFromPlaylist', { id: playlist, item: item.id }) },
         there && { icon: 'edit', text: 'Edit details', run: () => edit(item) },
@@ -156,8 +159,11 @@ function playButton(item, others) {
     return item.missing ? null : button;
 }
 
+const likeButton = (item) => iconButton(item.liked ? 'liked' : 'like', item.liked ? 'Remove from favorites' : 'Add to favorites', () => like([item], !item.liked), { class: `icon like${item.liked ? ' on' : ''}`, 'aria-pressed': String(Boolean(item.liked)) });
+
 // number: a place in an album or playlist, or null for a row without one. Without it, the layout decides.
-export function itemNode(item, others, { number, playlist } = {}) {
+// With place, it's not the track number of an album. note is shown instead of the size.
+export function itemNode(item, others, { number, playlist, place, note } = {}) {
     const cover = art(item);
     const more = iconButton('more', 'More', (event) => itemMenu(event.currentTarget, item, others, playlist));
     const grid = layout === 'grid' && number === undefined;
@@ -174,18 +180,19 @@ export function itemNode(item, others, { number, playlist } = {}) {
     node.classList.toggle('selected', selected.has(item.id));
     cover.append(el('span', { class: 'pick' }, icon('check')));
     if (grid) {
-        cover.append(...[playButton(item, others), el('span', { class: 'kind', text: [formatOf(item), item.duration && formatTime(item.duration)].filter(Boolean).join(' ') }), more].filter(Boolean));
+        cover.append(...[playButton(item, others), el('span', { class: 'kind', text: [formatOf(item), item.duration && formatTime(item.duration)].filter(Boolean).join(' ') }), item.liked && el('span', { class: 'heart' }, icon('liked')), more].filter(Boolean));
         node.append(cover, name);
     } else {
         cover.append(...[playButton(item, others)].filter(Boolean));
         node.append(...[
-            number && el('span', { class: 'number', text: playlist ? number : parseInt(item.track, 10) || number }),
+            number && el('span', { class: 'number', text: playlist || place ? number : parseInt(item.track, 10) || number }),
             cover,
             name,
             !number && el('span', { class: 'album', text: item.album }),
             el('span', { class: 'format', text: item.resolution ? item.resolution.split('x').pop() + 'p' : formatOf(item) }),
-            el('span', { class: 'size', text: formatSize(item.size) }),
+            el('span', { class: 'size', text: note ?? formatSize(item.size) }),
             el('span', { class: 'time', text: item.duration ? formatTime(item.duration) : '' }),
+            likeButton(item),
             more,
         ].filter(Boolean));
         node.addEventListener('dblclick', (event) => { if (!selecting && !event.target.closest('button') && !item.missing) play(item, others); });
@@ -203,13 +210,17 @@ $('main').addEventListener('scroll', () => {
     renderPlaying();
 });
 
-function itemList(items, numbered) {
-    const list = el('ul', { class: layout === 'grid' && !numbered ? 'items grid' : 'items rows' });
-    const add = (from, to) => list.append(...items.slice(from, to).map((item, i) => itemNode(item, items, numbered ? { number: from + i + 1 } : {})));
+// Only as many as fit on the screen for now, the others follow while scrolling. rowsOf makes the rows for one.
+function inParts(list, entries, rowsOf) {
+    const add = (from, to) => list.append(...entries.slice(from, to).flatMap((entry, i) => rowsOf(entry, from + i)));
     add(0, shown);
-    if (items.length > shown) growing = { list, add, total: items.length };
+    if (entries.length > shown) growing = { add, total: entries.length };
     return list;
 }
+export const rowsInParts = (entries, rowsOf) => inParts(el('ul', { class: 'items rows' }), entries, rowsOf);
+export const tiles = (items) => el('ul', { class: layout === 'grid' ? 'items grid' : 'items rows' }, ...items.map((item) => itemNode(item, items)));
+const itemList = (items, numbered) => inParts(el('ul', { class: layout === 'grid' && !numbered ? 'items grid' : 'items rows' }), items,
+    (item, i) => [itemNode(item, items, numbered ? { number: i + 1 } : {})]);
 
 export function groupGrid(groups, view, describe) {
     return el('ul', { class: `items grid ${view}s` }, ...groups.map((group) => {
@@ -222,10 +233,10 @@ export function groupGrid(groups, view, describe) {
 
 export const empty = (text, detail, symbol = 'library') => el('div', { class: 'empty' }, icon(symbol), el('p', { text }), el('span', { text: detail }));
 
-export function detailHead(group, kind, details, more) {
+export function detailHead(group, kind, details, more, back = true) {
     const items = group.items.filter((item) => !item.missing && item.kind === 'audio');
     return el('div', { class: `detail ${kind}` },
-        iconButton('back', 'Back', goBack),
+        back && iconButton('back', 'Back', goBack),
         group.picture ?? art(group.cover),
         el('div', {},
             el('h2', { text: group.name }),
@@ -242,6 +253,7 @@ const isShown = (item, kind) => kind === 'all' || (kind === 'podcast' ? Boolean(
 
 const pages = {
     ...playlistPages,
+    ...listeningPages,
     library(matches) {
         const kind = document.querySelector('[name="show"]:checked').value;
         const items = state.library.filter((item) => isShown(item, kind) && matches(`${item.title} ${item.artist} ${item.album}`)).sort(SORTS[$('sort').value]);
@@ -295,6 +307,9 @@ function render() {
     document.querySelector('#view-library > .head').hidden = detail;
     $('library-title').textContent = TITLES[current.view] ?? '';
     for (const id of ['show', 'sort', 'layout', 'select', 'open-folder', 'import']) $(id).hidden = current.view !== 'library';
+    if (current.view === 'recent') $('layout').hidden = false;
+    $('recent-show').hidden = current.view !== 'recent';
+    $('clear-listened').hidden = current.view !== 'recent' || !state.history.length;
     $('new-playlist').hidden = current.view !== 'playlists';
     const hasPodcasts = state.library.some((item) => item.podcast);
     $('show-podcasts').hidden = !hasPodcasts;
@@ -334,7 +349,7 @@ $('sort').addEventListener('change', () => {
     render();
 });
 export function toggleLayout() {
-    if (current.view !== 'library') return;
+    if (!['library', 'recent'].includes(current.view)) return;
     layout = remember('layout', layout === 'grid' ? 'list' : 'grid');
     render();
 }

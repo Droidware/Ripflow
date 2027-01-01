@@ -9,22 +9,25 @@ const { createCore } = require('./core');
 const legacy = require('./legacy');
 const logger = require('./logger');
 const { AUDIO, VIDEO } = require('./media');
-const { DATA_DIR } = require('./paths');
+const { DATA_DIR, PACKAGED } = require('./paths');
 const { read, write } = require('./store');
+const { EXE } = require('./updates');
 const { findMediaSite } = require('./url');
 
 const MAC = process.platform === 'darwin';
 const UI = path.join(__dirname, '../ui');
 const HOME = 'ripflow://app/';
+const HIDDEN = '--hidden'; // Starts in the background
 const CSP = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'";
 
 let core;
 let window = null;
 let tray = null;
 let quitting = false;
-let lastClipboard = '';
+let lastClipboard = ''; // null while it's turned off
 let ready = false; // Whether the page in the window has loaded
 let nextLink = null; // Shown as soon as it has
+let playing = {}; // What the window plays: id, title, artist, paused and liked
 
 // --- Window ---
 const send = (topic, data) => window?.webContents.send('event', topic, data);
@@ -48,10 +51,10 @@ function openWindow() {
         show: false,
         title: 'Ripflow',
         icon: MAC ? undefined : path.join(UI, 'icon.ico'),
-        backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f1113' : '#eceef0',
+        backgroundColor: core.settings.look.background ?? (nativeTheme.shouldUseDarkColors ? '#0f1113' : '#eceef0'),
         titleBarStyle: MAC ? 'hiddenInset' : 'hidden',
         ...(MAC ? { trafficLightPosition: { x: 18, y: 16 } } : { titleBarOverlay: titleBar() }),
-        webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, spellcheck: false },
+        webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' },
     });
     if (maximized) window.maximize();
     window.once('ready-to-show', () => window?.show());
@@ -65,9 +68,24 @@ function openWindow() {
     });
     webContents.on('will-navigate', (event) => event.preventDefault());
 
-    window.on('close', () => write('window.json', { bounds: window.getNormalBounds(), maximized: window.isMaximized() }));
+    window.on('close', (event) => {
+        write('window.json', { bounds: window.getNormalBounds(), maximized: window.isMaximized() });
+        // In the background, the music goes on.
+        if (quitting || !core.settings.all.tray) return;
+        event.preventDefault();
+        send('control', 'hidden');
+        if (!window.isFullScreen()) {
+            window.hide();
+            return;
+        }
+        window.once('leave-full-screen', () => window?.hide());
+        window.setFullScreen(false);
+    });
+    window.on('session-end', () => { quitting = true; });
     window.on('closed', () => {
         window = null;
+        playing = {};
+        core.playing({});
         ready = false;
         updateTray();
         checkIdle();
@@ -104,9 +122,20 @@ function updateTray() {
     const jobs = core.jobs.list();
     const left = jobs.filter((job) => ['queued', 'running'].includes(job.state)).length;
     const paused = jobs.some((job) => job.state === 'paused');
-    tray.setToolTip(left ? `Ripflow, ${left} ${left === 1 ? 'download' : 'downloads'} left` : 'Ripflow');
+    const song = playing.title && [playing.title, playing.artist].filter(Boolean).join(' – ').slice(0, 60);
+    tray.setToolTip([left ? `Ripflow, ${left} ${left === 1 ? 'download' : 'downloads'} left` : 'Ripflow', song].filter(Boolean).join('\n'));
+    const control = (name) => () => send('control', name);
     tray.setContextMenu(Menu.buildFromTemplate([
         { label: 'Open Ripflow', click: openWindow },
+        ...(song ? [
+            { type: 'separator' },
+            { label: song.replaceAll('&', '&&'), enabled: false },
+            { label: playing.paused ? 'Play' : 'Pause', click: control('toggle') },
+            { label: 'Next', click: control('next') },
+            { label: 'Previous', click: control('previous') },
+            { label: 'Favorite', type: 'checkbox', checked: Boolean(playing.liked), click: control('like') },
+            { type: 'separator' },
+        ] : []),
         { label: 'Open downloads folder', click: () => desktop.openFolder(core.settings.folder) },
         { type: 'separator' },
         { label: 'Pause downloads', enabled: left > 0, click: () => core.jobs.pauseAll() },
@@ -153,12 +182,20 @@ function followJobs() {
 }
 
 // --- Clipboard, only if it's turned on ---
-function checkClipboard() {
+let checking = false;
+async function checkClipboard() {
     if (!core.settings.all.clipboard) {
         lastClipboard = null;
         return;
     }
-    const text = clipboard.readText().trim().slice(0, 20_000);
+    // A link that was copied before Ripflow started is shown once the window is there.
+    if (checking || (window && !ready)) return;
+    checking = true;
+    // Another program may be using the clipboard right now, or it has no text.
+    const copied = await Promise.resolve(clipboard.readText()).catch(() => null);
+    checking = false;
+    if (copied === null || !core.settings.all.clipboard) return;
+    const text = copied.trim().slice(0, 20_000);
     // What was copied before this was turned on doesn't matter.
     const first = lastClipboard === null;
     if (text === lastClipboard) return;
@@ -211,7 +248,12 @@ const windowApi = {
         nextLink = null;
         return { link };
     },
-    playing: ({ title }) => window?.setTitle(title ? `${title} – Ripflow` : 'Ripflow'),
+    playing(now) {
+        playing = now;
+        window?.setTitle(now.title ? `${now.title} – Ripflow` : 'Ripflow');
+        core.playing(now);
+        if (tray) updateTray();
+    },
     async chooseFolder({ start = core.settings.folder } = {}) {
         const { filePaths } = await dialog.showOpenDialog(window, { properties: ['openDirectory', 'createDirectory'], defaultPath: start ?? undefined });
         return { folder: filePaths[0] ?? null };
@@ -229,7 +271,7 @@ async function handle(event, name, body) {
     try {
         if (Object.hasOwn(windowApi, name)) return { result: await windowApi[name](body ?? {}) ?? {} };
         const result = await core.call(name, body);
-        if (name === 'settings') applySettings();
+        if (['settings', 'saveTheme', 'removeTheme'].includes(name)) applySettings();
         return { result };
     } catch (error) {
         return { error: error.message };
@@ -237,9 +279,19 @@ async function handle(event, name, body) {
 }
 
 function applySettings() {
-    nativeTheme.themeSource = core.settings.all.theme;
+    nativeTheme.themeSource = core.settings.look.base;
     updateTray();
     checkClipboard();
+    applyAutostart();
+}
+
+// Only for the built app on Windows. The .exe may have been moved, so this is done at every start.
+let autostart = false;
+function applyAutostart() {
+    const { autostart: wanted } = core.settings.all;
+    if (!PACKAGED || process.platform !== 'win32' || wanted === autostart) return;
+    autostart = wanted;
+    app.setLoginItemSettings({ name: 'Ripflow', openAtLogin: wanted, path: EXE, args: [HIDDEN] });
 }
 
 // --- Start ---
@@ -251,7 +303,7 @@ function start() {
         app.exit();
         return;
     }
-    app.on('second-instance', openWindow);
+    app.on('second-instance', (_, args) => { if (!args.includes(HIDDEN)) openWindow(); });
     app.on('activate', openWindow);
     app.on('window-all-closed', () => {}); // See checkIdle
     app.on('before-quit', () => {
@@ -266,14 +318,17 @@ function start() {
         core = createCore({ send, desktop });
         protocol.handle('ripflow', serve);
         ipcMain.handle('call', handle);
-        // Macs need a menu for the usual shortcuts, like copying and quitting.
-        Menu.setApplicationMenu(MAC ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+        // Macs need a menu for the usual shortcuts, like copying, closing the window and quitting.
+        Menu.setApplicationMenu(MAC ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
         nativeTheme.on('updated', () => { if (!MAC) window?.setTitleBarOverlay(titleBar()); });
-        applySettings();
+        // In the background there is nobody to show it to.
+        if (process.argv.includes(HIDDEN)) lastClipboard = null;
         followJobs();
         core.converter.on('change', () => { if (!core.converter.active) setTimeout(checkIdle, 1000); });
+        nativeTheme.themeSource = core.settings.look.base;
         core.start();
-        openWindow();
+        if (!process.argv.includes(HIDDEN) || !core.settings.all.tray) openWindow();
+        applySettings();
         setInterval(checkClipboard, 1000);
         legacy.closeOldWindow();
     });

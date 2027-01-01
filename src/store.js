@@ -5,11 +5,14 @@ const path = require('node:path');
 const disk = require('./disk');
 const { checkTemplate, DEFAULT_NAMES } = require('./names');
 const { BASE, DATA_DIR, DOWNLOADS } = require('./paths');
+const { isColor, lookOf, SIMPLE, THEMES, withText } = require('./themes');
 
 const COVERS_DIR = path.join(DATA_DIR, 'covers');
 const DEFAULTS = {
     folder: DOWNLOADS,
-    theme: 'system',
+    theme: 'system', // Or the ID of one of the other themes
+    accent: null, // Instead of the one of the theme
+    themes: [], // Made by the user: id, name, background, accent
     audioFormat: 'mp3',
     lookup: true,
     volume: 1,
@@ -20,6 +23,14 @@ const DEFAULTS = {
     tray: false,
     clipboard: false,
     dynamic: true,
+    crossfade: 0, // In seconds. Without it, songs follow each other without a gap.
+    normalize: false,
+    equalizer: 'default', // Or the name of another one, or 'custom'
+    bands: null, // The custom one: how much louder each of them is, in dB
+    history: true,
+    discord: false,
+    discordId: '',
+    autostart: false,
     speedLimit: 0, // In KB/s, for each download
     presets: [
         { id: 'song', name: 'Song, MP3', kind: 'audio', height: null, audioFormat: 'mp3', subtitles: null },
@@ -27,7 +38,8 @@ const DEFAULTS = {
         { id: 'video', name: 'Video, 1080p', kind: 'video', height: 1080, audioFormat: 'mp3', subtitles: null },
     ],
 };
-const SWITCHES = ['lookup', 'updates', 'notify', 'tray', 'clipboard', 'dynamic'];
+const SWITCHES = ['lookup', 'updates', 'notify', 'tray', 'clipboard', 'dynamic', 'normalize', 'history', 'discord', 'autostart'];
+const BANDS = 10;
 const LANGUAGE = /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/;
 
 function read(name, fallback) {
@@ -71,6 +83,10 @@ class Settings {
         return { ...this.#values, folder: this.folder };
     }
 
+    get look() {
+        return lookOf(this.#values);
+    }
+
     get folder() {
         return path.resolve(BASE, this.#values.folder);
     }
@@ -79,8 +95,29 @@ class Settings {
     update(changes) {
         const next = { ...this.#values };
         if (changes.theme !== undefined) {
-            if (!['system', 'light', 'dark'].includes(changes.theme)) throw new Error('Unknown theme');
+            if (![...SIMPLE, ...[...THEMES, ...next.themes].map((theme) => theme.id)].includes(changes.theme)) throw new Error('Unknown theme');
             next.theme = changes.theme;
+        }
+        if (changes.accent !== undefined) {
+            if (changes.accent !== null && !isColor(changes.accent)) throw new Error('Unknown color');
+            next.accent = changes.accent;
+        }
+        if (changes.crossfade !== undefined) {
+            if (!(changes.crossfade >= 0 && changes.crossfade <= 12)) throw new Error('Unknown crossfade');
+            next.crossfade = Number(changes.crossfade);
+        }
+        if (changes.bands !== undefined) {
+            if (!Array.isArray(changes.bands) || changes.bands.length !== BANDS || !changes.bands.every((band) => band >= -12 && band <= 12)) throw new Error('Unknown equalizer');
+            next.bands = changes.bands.map(Number);
+        }
+        if (changes.equalizer !== undefined) {
+            if (!/^[a-z]{1,20}$/.test(changes.equalizer)) throw new Error('Unknown equalizer');
+            next.equalizer = changes.equalizer;
+        }
+        if (changes.discordId !== undefined) {
+            const id = String(changes.discordId).trim();
+            if (id && !/^\d{17,20}$/.test(id)) throw new Error('An application ID is a number with 17 to 20 digits');
+            next.discordId = id;
         }
         if (changes.audioFormat !== undefined) {
             if (!['mp3', 'm4a'].includes(changes.audioFormat)) throw new Error('Unknown audio format');
@@ -128,6 +165,28 @@ class Settings {
 
     removePreset(id) {
         this.#save({ ...this.#values, presets: this.#values.presets.filter((preset) => preset.id !== id) });
+    }
+
+    // A theme with a known ID is changed, otherwise it's a new one. It's used right away.
+    saveTheme({ id, name, background, accent }) {
+        const text = String(name ?? '').trim().slice(0, 30);
+        if (!text) throw new Error('A theme needs a name');
+        if (!isColor(background) || !isColor(accent)) throw new Error('Unknown color');
+        const { themes } = this.#values;
+        const known = themes.some((theme) => theme.id === id);
+        if (!known && themes.length >= 30) throw new Error('There are too many themes. Remove one first.');
+        const theme = { id: known ? id : randomUUID(), name: text, background, accent };
+        this.#save({ ...this.#values, theme: theme.id, accent: null, themes: known ? themes.map((other) => (other.id === id ? theme : other)) : [...themes, theme] });
+    }
+
+    removeTheme(id) {
+        const { theme, themes } = this.#values;
+        this.#save({ ...this.#values, theme: theme === id ? 'system' : theme, themes: themes.filter((other) => other.id !== id) });
+    }
+
+    // All themes with a background of their own. Those of the user come last.
+    get themes() {
+        return [...THEMES, ...this.#values.themes.map((theme) => ({ ...withText(theme), own: true }))];
     }
 
     #save(next) {
@@ -203,7 +262,12 @@ class Library {
         if (!items.length) return;
         const files = new Map(items.map((item) => [item.file, item.id]));
         const replaced = this.#items.filter((other) => files.has(other.file));
-        for (const old of replaced) this.#forget(old);
+        for (const old of replaced) {
+            // A newer version of a favorite is one too.
+            const item = items.find((other) => other.file === old.file);
+            if (old.liked) item.liked ??= old.liked;
+            this.#forget(old);
+        }
         this.#items.unshift(...items);
         write('library.json', this.#items);
         if (replaced.length) this.onReplace(new Map(replaced.map((old) => [old.id, files.get(old.file)])));
@@ -213,6 +277,17 @@ class Library {
         const item = this.find(id);
         if (!item) return;
         Object.assign(item, changes);
+        write('library.json', this.#items);
+    }
+
+    // Makes something a favorite, or not anymore.
+    like(ids, liked) {
+        const now = Date.now();
+        // The first one of several gets the newest date, so that they stay in order.
+        ids.map((id) => this.find(id)).filter(Boolean).forEach((item, i) => {
+            if (!liked) delete item.liked;
+            else item.liked ??= new Date(now - i).toISOString();
+        });
         write('library.json', this.#items);
     }
 

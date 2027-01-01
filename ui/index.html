@@ -47,6 +47,10 @@
         <symbol id="i-podcasts" viewBox="0 0 24 24"><rect x="9" y="3.500" width="6" height="10.500" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3M9 21h6"/></symbol>
         <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
         <symbol id="i-watch" viewBox="0 0 24 24"><path d="M3.500 7a2 2 0 0 1 2-2h3.700l2.300 2.500h7a2 2 0 0 1 2 2V11M3.500 7v10a2 2 0 0 0 2 2H10"/><path d="M12.500 17s1.700-3 4.500-3 4.500 3 4.500 3-1.700 3-4.500 3-4.500-3-4.500-3z"/><path d="M17 17h.01" stroke-width="2.400"/></symbol>
+        <symbol id="i-like" viewBox="0 0 24 24"><path d="M12 19.500S4.500 15 4.500 9.700A4.100 4.100 0 0 1 12 7.300a4.100 4.100 0 0 1 7.500 2.400C19.500 15 12 19.500 12 19.500z"/></symbol>
+        <symbol id="i-liked" viewBox="0 0 24 24"><path d="M12 19.500S4.500 15 4.500 9.700A4.100 4.100 0 0 1 12 7.300a4.100 4.100 0 0 1 7.500 2.400C19.500 15 12 19.500 12 19.500z" fill="currentColor"/></symbol>
+        <symbol id="i-recent" viewBox="0 0 24 24"><path d="M4.500 12a7.800 7.800 0 1 0 2.300-5.500L4.500 8.800M4.500 4.500v4.300h4.300M12 8v4.300l3 1.800"/></symbol>
+        <symbol id="i-equalizer" viewBox="0 0 24 24"><path d="M6 4.500v6M6 15.500v4M12 4.500v2M12 11.500v8M18 4.500v8M18 17.500v2"/><circle cx="6" cy="13" r="2.300"/><circle cx="12" cy="9" r="2.300"/><circle cx="18" cy="15" r="2.300"/></symbol>
         <symbol id="i-check" viewBox="0 0 24 24"><path d="M5.500 12.500l4.500 4.500 9-10"/></symbol>
     </svg>
 
@@ -61,6 +65,8 @@
             <button type="button" data-view="convert"><svg><use href="#i-convert"/></svg><span>Convert</span><b id="convert-count" hidden></b></button>
             <hr>
             <button type="button" data-view="library"><svg><use href="#i-library"/></svg><span>Library</span></button>
+            <button type="button" data-view="favorites"><svg><use href="#i-like"/></svg><span>Favorites</span></button>
+            <button type="button" data-view="recent"><svg><use href="#i-recent"/></svg><span>Recently played</span></button>
             <button type="button" data-view="artists"><svg><use href="#i-artists"/></svg><span>Artists</span></button>
             <button type="button" data-view="albums"><svg><use href="#i-albums"/></svg><span>Albums</span></button>
             <button type="button" data-view="playlists"><svg><use href="#i-playlists"/></svg><span>Playlists</span></button>
@@ -258,6 +264,11 @@
                     <label><input type="radio" name="show" value="video"><span>Videos</span></label>
                     <label id="show-podcasts" hidden><input type="radio" name="show" value="podcast"><span>Podcasts</span></label>
                 </div>
+                <div id="recent-show" class="switch small" role="radiogroup" aria-label="Show">
+                    <label><input type="radio" name="recent" value="recent"><span>Recent</span></label>
+                    <label><input type="radio" name="recent" value="history"><span>History</span></label>
+                    <label><input type="radio" name="recent" value="most"><span>Most played</span></label>
+                </div>
                 <select id="sort" aria-label="Sort by">
                     <option value="added">Newest first</option>
                     <option value="title">Title</option>
@@ -269,6 +280,7 @@
                 <button id="select" type="button" title="Select several. Ctrl or Shift and a click work too.">Select</button>
                 <button id="open-folder" class="icon" type="button" title="Open the downloads folder" aria-label="Open the downloads folder"><svg><use href="#i-folder"/></svg></button>
                 <button id="import" type="button" aria-haspopup="menu"><svg><use href="#i-plus"/></svg>Add files</button>
+                <button id="clear-listened" type="button">Clear</button>
                 <button id="new-playlist" type="button"><svg><use href="#i-plus"/></svg>New playlist</button>
             </div>
             <div id="library-content"></div>
@@ -338,14 +350,16 @@
                     <div class="row column"><span>Watched folders<small>Songs and videos you put there show up in your library. The files stay where they are.</small></span><ul id="folder-list"></ul><div><button id="add-folder" type="button"><svg><use href="#i-watch"/></svg>Watch a folder…</button></div></div>
                 </section>
                 <section>
+                    <h3>Playing</h3>
+                    <label class="row"><span>Crossfade<small>Songs blend into each other. Without it, they follow each other without a gap.</small></span><span class="with-value"><input class="slider" type="range" name="crossfade" min="0" max="12" step="1"><output id="crossfade-value"></output></span></label>
+                    <label class="row"><span>Same volume for all songs<small>Makes loud songs quieter and quiet ones louder. Your files stay as they are.</small></span><input type="checkbox" role="switch" name="normalize"></label>
+                    <div class="row"><span>Equalizer<small id="equalizer-name"></small></span><button type="button" data-equalizer>Open</button></div>
+                    <label class="row"><span>Listening history<small>Remembers what you play, only on this computer.</small></span><input type="checkbox" role="switch" name="history"></label>
+                </section>
+                <section>
                     <h3>Appearance</h3>
-                    <div class="row"><span>Theme</span>
-                        <div class="switch small" role="radiogroup" aria-label="Theme">
-                            <label><input type="radio" name="theme" value="system"><span>Auto</span></label>
-                            <label><input type="radio" name="theme" value="light"><span>Light</span></label>
-                            <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
-                        </div>
-                    </div>
+                    <div class="row column"><span>Theme</span><ul id="themes"></ul></div>
+                    <div class="row column"><span>Accent color</span><div id="accents"></div></div>
                     <label class="row"><span>Colors from the artwork<small>The background follows the song or video you are looking at.</small></span><input type="checkbox" role="switch" name="dynamic"></label>
                 </section>
                 <section>
@@ -353,8 +367,18 @@
                     <label class="row"><span>Look up songs<small>Sends the title and artist to Apple Music to find the album, year, genre and cover.</small></span><input type="checkbox" role="switch" name="lookup"></label>
                     <label class="row"><span>Notice copied links<small>Checks what you copy for links to music and videos while Ripflow is open. Nothing is sent anywhere.</small></span><input type="checkbox" role="switch" name="clipboard"></label>
                     <label class="row"><span>Notifications<small>Tells you when downloads have finished while you use something else.</small></span><input type="checkbox" role="switch" name="notify"></label>
-                    <label class="row"><span><span id="tray-label">Keep running in the tray</span><small id="tray-text">Closing the window doesn't quit Ripflow. Use the icon next to the clock.</small></span><input type="checkbox" role="switch" name="tray"></label>
+                    <label class="row"><span>Run in the background<small id="tray-text">Closing the window keeps the music, downloads and podcasts going. Use the icon next to the clock.</small></span><input type="checkbox" role="switch" name="tray"></label>
+                    <label id="autostart-row" class="row"><span>Start with Windows<small>Waits next to the clock if Ripflow runs in the background.</small></span><input type="checkbox" role="switch" name="autostart"></label>
                     <label id="updates-row" class="row"><span>Update automatically<small>Downloads new versions of Ripflow from GitHub.</small></span><input type="checkbox" role="switch" name="updates"></label>
+                </section>
+                <section>
+                    <h3>Discord</h3>
+                    <label class="row"><span>Show what you play<small>Your Discord profile shows the title, artist and picture. <span id="discord-state"></span></small></span><input type="checkbox" role="switch" name="discord"></label>
+                    <div id="discord-id" class="row column" hidden>
+                        <span>Application ID<small>Discord needs one to show a name and icon. Choose <b>New Application</b> on <a href="https://discord.com/developers/applications" target="_blank">Discord's page for developers</a>, call it Ripflow, and copy its Application ID. It's free.</small></span>
+                        <input name="discordId" inputmode="numeric" spellcheck="false" autocomplete="off" aria-label="Application ID">
+                        <p id="discord-error" class="error" role="alert"></p>
+                    </div>
                 </section>
                 <footer><span id="version"></span><button id="show-shortcuts" type="button">Keyboard shortcuts</button></footer>
             </form>
@@ -388,12 +412,13 @@
             <div class="seek"><span class="time" data-now>0:00</span><input type="range" min="0" max="1000" value="0" data-seek aria-label="Position"><span class="time" data-total></span></div>
         </div>
         <div class="player-end">
+            <button class="icon toggle" type="button" data-like></button>
+            <button class="icon toggle" type="button" data-equalizer title="Equalizer (E)" aria-label="Equalizer"><svg><use href="#i-equalizer"/></svg></button>
             <button id="volume-mute" class="icon" type="button"></button>
             <input id="volume" type="range" min="0" max="100" value="100" aria-label="Volume">
             <button id="show-queue" class="icon" type="button" title="Queue (Q)" aria-label="Queue"><svg><use href="#i-queue"/></svg></button>
             <button id="player-close" class="icon" type="button" title="Stop" aria-label="Stop"><svg><use href="#i-close"/></svg></button>
         </div>
-        <audio id="audio"></audio>
     </footer>
 
     <section id="now" aria-label="Now playing" hidden>
@@ -402,6 +427,7 @@
             <div class="now-art"><svg><use href="#i-library"/></svg><img id="now-art" alt=""></div>
             <h2 id="now-title"></h2>
             <p id="now-artist"></p>
+            <div class="now-extra"><button class="icon toggle" type="button" data-like></button><button class="icon toggle" type="button" data-equalizer title="Equalizer (E)" aria-label="Equalizer"><svg><use href="#i-equalizer"/></svg></button></div>
             <div class="seek"><span class="time" data-now>0:00</span><input type="range" min="0" max="1000" value="0" data-seek aria-label="Position"><span class="time" data-total></span></div>
             <div class="controls">
                 <button class="icon toggle" type="button" data-do="shuffle"></button>
@@ -480,6 +506,29 @@
         <p id="recordings-error" class="error" role="alert"></p>
         <ul id="recording-items" class="results"></ul>
         <footer><button type="button" data-close>Cancel</button></footer>
+    </dialog>
+
+    <dialog id="equalizer" aria-labelledby="equalizer-title">
+        <h2 id="equalizer-title">Equalizer</h2>
+        <div id="equalizer-presets" class="chips" role="radiogroup" aria-label="Sound"></div>
+        <div id="bands"></div>
+        <footer><button id="equalizer-reset" type="button">Back to default</button><button class="primary" type="button" data-close>Done</button></footer>
+    </dialog>
+
+    <dialog id="theme-maker" aria-labelledby="theme-title">
+        <form id="theme-form">
+            <h2 id="theme-title"></h2>
+            <div class="theme-body">
+                <div id="theme-sample"></div>
+                <div>
+                    <label class="row column"><span>Name</span><input name="name" maxlength="30" autocomplete="off" spellcheck="false"></label>
+                    <label class="row"><span>Background</span><input type="color" name="background"></label>
+                    <label class="row"><span>Accent</span><input type="color" name="accent"></label>
+                </div>
+            </div>
+            <p id="theme-error" class="error" role="alert"></p>
+            <footer><button type="button" data-close>Cancel</button><button class="primary" type="submit">Save</button></footer>
+        </form>
     </dialog>
 
     <dialog id="ask" aria-labelledby="ask-title">

@@ -6,6 +6,8 @@ export const state = {
     jobs: [],
     progress: {},
     playlists: [],
+    history: [],
+    discord: { state: 'off' },
     podcasts: [],
     folders: { folders: [], progress: null },
     conversions: [],

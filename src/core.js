@@ -6,15 +6,18 @@ const { Readable } = require('node:stream');
 const { version } = require('../package.json');
 const { Converter } = require('./converter');
 const covers = require('./covers');
+const discord = require('./discord');
 const disk = require('./disk');
+const { History } = require('./history');
 const { Importer, isInside } = require('./importer');
 const { Jobs } = require('./jobs');
 const lists = require('./lists');
 const logger = require('./logger');
+const loudness = require('./loudness');
 const media = require('./media');
 const { guessTags, findSongs } = require('./metadata');
 const { placeFile, renderName } = require('./names');
-const { BIN_DIR, DATA_DIR } = require('./paths');
+const { BIN_DIR, DATA_DIR, PACKAGED } = require('./paths');
 const { Playlists } = require('./playlists');
 const podcasts = require('./podcasts');
 const { COVERS_DIR, Library, Settings, checkFormat } = require('./store');
@@ -87,6 +90,8 @@ function createCore({ send, desktop }) {
     const jobs = new Jobs(settings, library);
     const playlists = new Playlists();
     const subscriptions = new podcasts.Podcasts();
+    const history = new History();
+    const profile = new discord.Discord();
     const converter = new Converter();
     const isUnfinished = (file) => [DATA_DIR, path.join(settings.folder, '.ripflow')].some((folder) => isInside(file, folder)) || /\.(tagging|part|temp)\.\w+$/i.test(file);
     const importer = new Importer(library, isUnfinished);
@@ -95,8 +100,10 @@ function createCore({ send, desktop }) {
 
     // --- Live updates ---
     const topics = {
-        state: () => ({ version, setup, update, updates: updates.SUPPORTED, platform: process.platform }),
-        settings: () => settings.all,
+        state: () => ({ version, setup, update, updates: updates.SUPPORTED, platform: process.platform, autostart: PACKAGED && process.platform === 'win32' }),
+        settings: () => ({ ...settings.all, themes: settings.themes }),
+        history: () => history.list(),
+        discord: () => ({ ...profile.status, needsId: !discord.APP_ID }),
         library: () => library.list(),
         jobs: () => jobs.list(),
         progress: () => jobs.progress(),
@@ -138,7 +145,30 @@ function createCore({ send, desktop }) {
     library.onReplace = (changes) => {
         playlists.replace(changes);
         broadcast('playlists');
+        history.replace(changes);
+        broadcast('history');
     };
+    profile.on('change', () => broadcast('discord'));
+    const useDiscord = () => profile.use(settings.all.discord ? settings.all.discordId || discord.APP_ID : null);
+
+    // A picture of something from YouTube that Discord can show too.
+    function publicPicture({ videoId, url }) {
+        const id = url ? getVideoId(url) : isYoutubeId(videoId ?? '') ? videoId : null;
+        return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
+    }
+
+    // Measuring takes a moment, so the result is kept, and nothing is measured twice at the same time.
+    const measuring = new Map();
+    async function measure(item) {
+        if (item.loudness) return item.loudness;
+        if (!measuring.has(item.id)) {
+            measuring.set(item.id, loudness.measure(item.file).then((result) => {
+                library.update(item.id, { loudness: result });
+                return result;
+            }).finally(() => measuring.delete(item.id)));
+        }
+        return measuring.get(item.id);
+    }
 
     // --- Setup ---
     async function prepare() {
@@ -387,6 +417,15 @@ function createCore({ send, desktop }) {
             if (settings.all.speedLimit !== speedLimit) jobs.restartRunning();
             if (settings.all.folder !== folder) broadcast('library');
             if (changes.updates) checkUpdate();
+            useDiscord();
+        },
+        saveTheme(theme) {
+            settings.saveTheme(theme);
+            broadcast('settings');
+        },
+        removeTheme({ id }) {
+            settings.removeTheme(id);
+            broadcast('settings');
         },
         addPreset(preset) {
             settings.addPreset(preset);
@@ -396,6 +435,28 @@ function createCore({ send, desktop }) {
             settings.removePreset(id);
             broadcast('settings');
         },
+
+        // --- Listening ---
+        like({ ids, liked }) {
+            library.like(ids, Boolean(liked));
+            broadcast('library');
+        },
+        // Something was heard long enough to count.
+        listened({ id }) {
+            const item = library.find(id);
+            if (!item || !settings.all.history) return;
+            history.add(item);
+            broadcast('history');
+        },
+        forgetListened({ at }) {
+            history.remove(at);
+            broadcast('history');
+        },
+        clearHistory() {
+            history.clear();
+            broadcast('history');
+        },
+        loudness: ({ id }) => measure(needItem(id)),
 
         forget({ ids }) {
             importer.ignore(ids.map((id) => library.find(id)?.file).filter(Boolean));
@@ -576,7 +637,14 @@ function createCore({ send, desktop }) {
         jobs,
         converter,
         checkNetwork,
+        library,
+        // What is playing, and at which second. Without an ID or while it's paused, nothing is.
+        playing({ id, paused, at }) {
+            const item = id && !paused ? library.find(id) : null;
+            profile.show(item ? discord.describe({ ...item, picture: publicPicture(item) }, Number(at) || 0) : null);
+        },
         close() {
+            profile.close();
             jobs.close();
             converter.close();
             importer.close();
@@ -593,6 +661,7 @@ function createCore({ send, desktop }) {
             checkUpdate();
             setInterval(checkUpdate, UPDATE_CHECK).unref();
             setInterval(checkPodcasts, PODCAST_CHECK).unref();
+            useDiscord();
             checkNetwork();
             setInterval(checkNetwork, NETWORK_CHECK).unref();
         },

@@ -101,4 +101,4 @@ function startNew() {
     else spawn(EXE, [], { detached: true, stdio: 'ignore' }).unref();
 }
 
-module.exports = { SUPPORTED, isNewer, installUpdate, removeOld, startNew };
+module.exports = { EXE, SUPPORTED, isNewer, installUpdate, removeOld, startNew };

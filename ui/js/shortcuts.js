@@ -1,8 +1,9 @@
 // Keyboard shortcuts.
 import { state } from './app.js';
 import { $, el } from './dom.js';
+import { openEqualizer } from './equalizer.js';
 import { selectAll, stopSelecting, toggleLayout } from './library.js';
-import { changeVolume, next, previous, seekBy, showNow, toggle, toggleMute, toggleRepeat, toggleShuffle } from './player.js';
+import { changeVolume, likeThis, next, previous, seekBy, showNow, toggle, toggleMute, toggleRepeat, toggleShuffle } from './player.js';
 import { current, goBack, show } from './views.js';
 
 function search() {
@@ -10,7 +11,7 @@ function search() {
         $('podcast-search').select();
         return;
     }
-    if (!['library', 'artists', 'albums', 'playlists'].includes(current.view)) show('library');
+    if (!['library', 'recent', 'artists', 'albums', 'playlists'].includes(current.view)) show('library');
     $('filter').select();
 }
 
@@ -26,6 +27,8 @@ const SHORTCUTS = [
     ['m', 'Mute', toggleMute],
     ['s', 'Shuffle', toggleShuffle],
     ['r', 'Repeat', toggleRepeat],
+    ['l', 'Add to favorites', likeThis],
+    ['e', 'Equalizer', openEqualizer],
     ['q', 'What is playing, and the queue', () => showNow()],
     ['mod+l', 'Enter a link, or search', () => { show('get'); $('link').select(); }],
     ['mod+f', 'Search the library', search],
@@ -70,7 +73,7 @@ document.addEventListener('keydown', (event) => {
     if (!mod && event.key === ' ' && event.target.closest('button, input')) return;
     if (!mod && event.key.startsWith('Arrow') && event.target.closest('input')) return;
     const run = BY_KEY.get(`${mod ? 'mod+' : ''}${event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toLowerCase() : event.key}`);
-    if (!run || (event.repeat && ['s', 'r', 'm', 'q', 'g', ' '].includes(event.key))) return;
+    if (!run || (event.repeat && ['s', 'r', 'm', 'q', 'g', 'l', 'e', ' '].includes(event.key))) return;
     event.preventDefault();
     run();
 });

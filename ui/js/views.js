@@ -1,8 +1,8 @@
 // Switching between the views in the sidebar.
 import { $ } from './dom.js';
 
-// Artists, albums and playlists are other ways to look at the library.
-const PAGES = { artists: 'library', albums: 'library', playlists: 'library', artist: 'library', album: 'library', playlist: 'library', podcast: 'podcasts' };
+// Artists, albums, playlists, favorites and what was played are other ways to look at the library.
+const PAGES = { artists: 'library', albums: 'library', playlists: 'library', favorites: 'library', recent: 'library', artist: 'library', album: 'library', playlist: 'library', podcast: 'podcasts' };
 const MENU = { artist: 'artists', album: 'albums', playlist: 'playlists', podcast: 'podcasts' };
 const listeners = [];
 const history = [];

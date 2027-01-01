@@ -4,31 +4,52 @@ import { $, attempt, el, formatSize, iconButton, toast } from './dom.js';
 import { describeFormat } from './presets.js';
 
 const form = $('settings').elements;
-const TEXTS = ['folder', 'audioName', 'videoName'];
-const SWITCHES = ['lookup', 'clipboard', 'notify', 'tray', 'updates', 'dynamic'];
+const TEXTS = ['folder', 'audioName', 'videoName', 'discordId'];
+const SWITCHES = ['lookup', 'clipboard', 'notify', 'tray', 'autostart', 'updates', 'dynamic', 'normalize', 'history', 'discord'];
 
 on('settings', (settings) => {
-    if (settings.theme === 'system') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = settings.theme;
-    form.theme.value = settings.theme;
     for (const name of SWITCHES) form[name].checked = settings[name];
     for (const name of TEXTS) if (document.activeElement !== form[name]) form[name].value = settings[name];
+    if (document.activeElement !== form.crossfade) form.crossfade.value = settings.crossfade;
+    showCrossfade();
+    renderDiscord();
     $('preset-list').replaceChildren(...settings.presets.map((preset) => el('li', {},
         el('strong', { text: preset.name }), el('span', { text: describeFormat(preset) }),
         iconButton('close', `Remove ${preset.name}`, () => attempt('removePreset', { id: preset.id })))));
 });
 
-for (const input of form.theme) input.addEventListener('change', () => attempt('settings', { theme: input.value }));
 for (const name of SWITCHES) form[name].addEventListener('change', () => attempt('settings', { [name]: form[name].checked }));
 
+// --- Playing ---
+function showCrossfade() {
+    const seconds = Number(form.crossfade.value);
+    form.crossfade.style.setProperty('--at', `${(seconds / 12) * 100}%`);
+    $('crossfade-value').textContent = seconds ? `${seconds} s` : 'Off, gapless';
+    form.crossfade.setAttribute('aria-valuetext', $('crossfade-value').textContent);
+}
+form.crossfade.addEventListener('input', showCrossfade);
+form.crossfade.addEventListener('change', () => attempt('settings', { crossfade: Number(form.crossfade.value) }));
+
+// --- Discord ---
+function renderDiscord() {
+    const { needsId, state: status, message } = state.discord;
+    const { discord, discordId } = state.settings;
+    $('discord-id').hidden = !discord || !needsId;
+    $('discord-state').textContent = !discord ? '' : {
+        on: 'Connected to Discord.', waiting: 'Waiting for Discord. Is the app open on this computer?', error: message, off: needsId && !discordId ? 'Enter an application ID to finish this.' : '',
+    }[status];
+}
+on('discord', () => { if (state.settings) renderDiscord(); });
+
 async function saveText(name) {
-    $('settings-error').textContent = '';
+    const error = $(name === 'discordId' ? 'discord-error' : 'settings-error');
+    error.textContent = '';
     if (form[name].value === state.settings[name]) return;
     try {
         await call('settings', { [name]: form[name].value });
         toast('Saved');
-    } catch (error) {
-        $('settings-error').textContent = error.message;
+    } catch (problem) {
+        error.textContent = problem.message;
     }
 }
 for (const name of TEXTS) form[name].addEventListener('change', () => saveText(name));
@@ -69,11 +90,11 @@ on('state', ({ version, setup, updates, platform }) => {
 
     $('version').textContent = `Ripflow ${version}`;
     $('updates-row').hidden = !updates;
+    $('autostart-row').hidden = !state.state.autostart;
     document.documentElement.dataset.platform = platform;
     if (platform === 'darwin') {
         $('paste-keys').textContent = '⌘ V';
-        $('tray-label').textContent = 'Keep running in the menu bar';
-        $('tray-text').textContent = "Closing the window doesn't quit Ripflow. Use the icon at the top of the screen.";
+        $('tray-text').textContent = 'Closing the window keeps the music, downloads and podcasts going. Use the icon at the top of the screen.';
     }
     renderUpdate();
 });

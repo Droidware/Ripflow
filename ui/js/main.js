@@ -3,13 +3,16 @@ import { renderHistory } from './downloads.js';
 import './bulk.js';
 import './convert.js';
 import './editor.js';
+import './equalizer.js';
 import './get.js';
 import './files.js';
 import './library.js';
+import './listening.js';
 import './podcasts.js';
 import './settings.js';
 import './shortcuts.js';
 import './storage.js';
+import './themes.js';
 import { onView } from './views.js';
 
 onView(({ view }) => { if (view === 'downloads') renderHistory(); });

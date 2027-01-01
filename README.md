@@ -43,7 +43,13 @@ Save songs, videos and podcasts from YouTube, Spotify links, SoundCloud and many
 
 - **Sorts by artists and albums**, as a grid or a list. You can change the details of a song or video at any time.
 - **Has a player** with a queue, shuffle and repeat. Click on it to see it in full.
-- **Takes its colors from the artwork**, in a light and a dark theme.
+- **Plays without gaps**, or blends songs into each other for up to 12 seconds.
+- **Plays all songs equally loud** if you want. Your files stay as they are.
+- **Has an equalizer** with 14 ready-made sounds, and one you can make yourself.
+- **Keeps your favorites** and remembers what you played, and what you played most.
+- **Keeps playing in the background** after you close the window, and can start with Windows.
+- **Shows what you play on Discord**, if you turn that on. [How to set it up](#how-do-i-show-what-i-play-on-discord)
+- **Looks the way you like.** It takes its colors from the artwork, and has eight themes besides light and dark, any accent color, and themes you make yourself.
 - **Shows what uses your storage**, and removes what you don't need anymore.
 
 Paste or drop a link anywhere in the window to start. Ripflow can also notice links to music and videos you copy, if you turn that on in the settings. Press `?` to see all keyboard shortcuts.
@@ -61,6 +67,10 @@ Paste or drop a link anywhere in the window to start. Ripflow can also notice li
 **Now playing:** the song in full, and what comes next
 
 <img src="docs/playing.webp" alt="A large album cover with the player controls, next to the queue" width="840">
+
+**Equalizer:** ready-made sounds, or one of your own
+
+<img src="docs/equalizer.webp" alt="The equalizer in Ripflow with a row of ready-made sounds and ten sliders" width="840">
 
 **Video:** choose the quality, subtitles and part you want
 
@@ -82,6 +92,10 @@ Paste or drop a link anywhere in the window to start. Ripflow can also notice li
 
 <img src="docs/artist.webp" alt="The page of an artist in Ripflow with albums and buttons to play or shuffle" width="840">
 
+**Themes:** pick one with any accent color, or make your own
+
+<img src="docs/themes.webp" alt="The Ripflow settings with a choice of themes and accent colors" width="840">
+
 ## Getting started
 
 **On Windows**, download `Ripflow.exe` from the [latest release](https://github.com/Droidware/Ripflow/releases/latest), put it in a folder of its own and open it. There is nothing else to install. Windows may warn you about an unknown publisher, because the file isn't signed. Choose **More info**, then **Run anyway**.
@@ -94,7 +108,7 @@ Paste or drop a link anywhere in the window to start. Ripflow can also notice li
 
 The first start takes a moment, because it downloads what is missing: [yt-dlp](https://github.com/yt-dlp/yt-dlp), which does the actual downloading, [ffmpeg](https://ffmpeg.org) and [Deno](https://deno.com). ffmpeg and Deno are only downloaded if you don't have them, and Node.js works in place of Deno. After that, Ripflow keeps itself up to date.
 
-Closing the window quits Ripflow once any running downloads have finished. In the settings you can choose to keep it running in the tray, or in the menu bar on a Mac.
+Closing the window quits Ripflow once any running downloads have finished. Turn on **Run in the background** in the settings to keep the music, downloads and podcasts going. You can then control it with the icon next to the clock, or in the menu bar on a Mac.
 
 **To run it from the code**, you need [Node.js](https://nodejs.org) 22.12 or newer, and ffmpeg if you're on Linux. Download this project and run this in its folder:
 
@@ -126,6 +140,16 @@ This version saves both the video and the song for each link. Lists and podcasts
 Spotify protects its sound against copying, and Ripflow doesn't get around that. It reads what Spotify shows publicly: title, artist, album and cover. Then it looks for the same recording on YouTube and saves that one. This is right most of the time. For a single song you can see which video was chosen, and take another one. If nothing seems to be the same recording, Ripflow says so instead of saving the wrong song.
 
 There is no need for a Spotify account. Private playlists don't work, and Spotify only shows the first 100 songs of a playlist. Podcasts from Spotify don't work either, but most of them can be found under **Podcasts**.
+
+### How do I show what I play on Discord?
+
+Discord shows a name and an icon next to the song, and wants everyone to register those themselves. It's free and takes a minute:
+
+1. Open [Discord's page for developers](https://discord.com/developers/applications) and choose **New Application**.
+2. Call it `Ripflow`. This is what your friends will see.
+3. Copy its **Application ID**, and paste it in the settings of Ripflow under **Discord**.
+
+Your profile then shows the title, artist and picture while a song plays. The Discord app has to be open on the same computer.
 
 <details>
 <summary><strong>Where are my files?</strong></summary>
@@ -164,7 +188,7 @@ Sites change often, above all YouTube. Ripflow checks for a newer yt-dlp and tri
 <details>
 <summary><strong>What is sent over the internet?</strong></summary>
 
-Your links and searches go to the site they are for. Spotify links go to Spotify, and the title and artist of those songs to YouTube. Podcast searches go to Apple's public directory, and the feeds of podcasts you follow are read once an hour while Ripflow is open. The title and artist go to Apple's public music search to find the song details, which you can turn off in the settings. The app asks GitHub for new versions of Ripflow, which you can turn off too. yt-dlp, ffmpeg and Deno are downloaded from GitHub. Links you copy are only looked at if you turn that on, and never leave your computer. Ripflow itself runs only on your computer.
+Your links and searches go to the site they are for. Spotify links go to Spotify, and the title and artist of those songs to YouTube. Podcast searches go to Apple's public directory, and the feeds of podcasts you follow are read once an hour while Ripflow is open. The title and artist go to Apple's public music search to find the song details, which you can turn off in the settings. The app asks GitHub for new versions of Ripflow, which you can turn off too. yt-dlp, ffmpeg and Deno are downloaded from GitHub. Links you copy are only looked at if you turn that on, and never leave your computer. What you play goes to Discord only if you turn that on. Your listening history stays on your computer. Ripflow itself runs only on your computer.
 </details>
 
 ## Development

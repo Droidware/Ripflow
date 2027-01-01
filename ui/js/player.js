@@ -4,9 +4,9 @@ import { setBackdrop } from './backdrop.js';
 import { stageItems } from './convert.js';
 import { $, art, artUrl, attempt, el, formatTime, iconButton, setIcon, sortable, toast } from './dom.js';
 import { refreshBackdrop } from './get.js';
+import { applyLevels, onSound, setLoudness, setNext, sound } from './sound.js';
 import { current as place, onView } from './views.js';
 
-const audio = $('audio');
 const saved = remember('player') ?? {};
 
 let queue = saved.queue ?? [];     // IDs from the library. The same song may be in it twice.
@@ -14,27 +14,28 @@ let index = saved.index ?? -1;
 let original = saved.original ?? null; // The order before shuffling
 let repeat = saved.repeat ?? 'off';
 let entry = null;                  // The item that is loaded
-let resumeAt = saved.time ?? 0;
 
 // Podcasts and long mixes continue where they were stopped, also after something else was played.
 const LONG = 20 * 60;
 const positions = remember('positions') ?? {};
 function savePosition() {
-    if (!entry || !audio.duration || !(entry.podcast || audio.duration > LONG)) return;
-    const time = Math.floor(audio.currentTime);
+    if (!entry || !sound.duration || !(entry.podcast || sound.duration > LONG)) return;
+    const time = Math.floor(sound.time);
     delete positions[entry.id];
     // At the very beginning or end there is nothing to continue.
-    if (time > 30 && time < audio.duration - 30) positions[entry.id] = time;
+    if (time > 30 && time < sound.duration - 30) positions[entry.id] = time;
     for (const id of Object.keys(positions).slice(0, -200)) delete positions[id];
     remember('positions', positions);
 }
 
 const remaining = () => queue.slice(index + 1);
 export const nowPlaying = () => entry;
-export const isPlaying = (id) => entry?.id === id && !audio.paused;
+export const isPlaying = (id) => entry?.id === id && !sound.paused;
 
 function save() {
-    remember('player', { queue, index, original, repeat, time: Math.floor(audio.currentTime || resumeAt) });
+    remember('player', { queue, index, original, repeat, time: Math.floor(sound.time) });
+    // What comes next may be different now.
+    sound.update();
 }
 
 function shuffled(ids) {
@@ -47,14 +48,18 @@ function shuffled(ids) {
 }
 
 // --- Playing ---
-function load(item, start = true) {
+function load(item, at = positions[item.id] ?? 0) {
     savePosition();
+    sound.load(item, at);
+    show(item);
+}
+function start(item) {
+    load(item);
+    sound.play();
+}
+function show(item) {
     entry = item;
-    audio.src = `/media/${item.id}`;
-    if (start) {
-        resumeAt = positions[item.id] ?? 0;
-        audio.play().catch(() => {});
-    }
+    heard = 0;
     const { title, artist, album } = item;
     navigator.mediaSession.metadata = new MediaMetadata({
         title, artist, album, artwork: item.hasCover ? [{ src: new URL(artUrl(item), location.href).href, sizes: '1000x1000', type: 'image/jpeg' }] : [],
@@ -67,7 +72,7 @@ function goTo(next) {
     const item = findItem(queue[next]);
     if (!item || item.missing) return false;
     index = next;
-    load(item);
+    start(item);
     return true;
 }
 
@@ -85,14 +90,14 @@ export function play(item, others = [item]) {
     playAll(others.filter((other) => other.kind === 'audio' && !other.missing), item);
 }
 
-export function playAll(items, first = null, shuffle = original !== null) {
+export function playAll(items, chosen = null, shuffle = original !== null) {
     if (!items.length) return;
     const ids = items.map((item) => item.id);
     original = shuffle ? ids : null;
-    const start = first?.id ?? (shuffle ? ids[Math.floor(Math.random() * ids.length)] : ids[0]);
-    queue = shuffle ? [start, ...shuffled(ids.filter((id) => id !== start))] : ids;
-    index = queue.indexOf(start);
-    load(findItem(start));
+    const first = chosen?.id ?? (shuffle ? ids[Math.floor(Math.random() * ids.length)] : ids[0]);
+    queue = shuffle ? [first, ...shuffled(ids.filter((id) => id !== first))] : ids;
+    index = queue.indexOf(first);
+    start(findItem(first));
 }
 
 export function enqueue(items, next = false) {
@@ -111,9 +116,30 @@ export function enqueue(items, next = false) {
 
 export function toggle() {
     if (!entry) return;
-    if (audio.paused) audio.play().catch(() => {});
-    else audio.pause();
+    if (sound.paused) sound.play();
+    else sound.pause();
 }
+
+// What follows by itself. Songs that are gone are passed over.
+function findNext() {
+    if (repeat === 'one') return entry && { at: index, item: entry };
+    const places = [...queue.keys()];
+    const after = [...places.slice(index + 1), ...(repeat === 'all' ? places.slice(0, index + 1) : [])];
+    for (const at of after) {
+        const item = findItem(queue[at]);
+        if (item && !item.missing) return { at, item };
+    }
+    return null;
+}
+setNext(() => {
+    const next = findNext();
+    return next && { item: next.item, at: repeat === 'one' ? 0 : positions[next.item.id] ?? 0 };
+});
+onSound('advance', (item) => {
+    const next = findNext();
+    index = next?.item.id === item.id ? next.at : queue.indexOf(item.id);
+    show(item);
+});
 
 function skip(step) {
     // Songs that are gone are passed over.
@@ -131,7 +157,7 @@ export function next() {
 
 export function previous() {
     if (!entry) return;
-    if (audio.currentTime > 4 || !skip(-1)) audio.currentTime = 0;
+    if (sound.time > 4 || !skip(-1)) sound.time = 0;
 }
 
 export function toggleShuffle() {
@@ -158,9 +184,7 @@ export function toggleRepeat() {
 
 export function stop() {
     savePosition();
-    audio.pause();
-    audio.removeAttribute('src');
-    audio.load();
+    sound.stop();
     entry = null;
     queue = [];
     index = -1;
@@ -173,48 +197,73 @@ export function stop() {
 
 // Lets go of a file so that it can be changed. Returns a function that continues with it.
 export async function release(id) {
+    const { time, paused } = sound;
+    sound.release(id);
     if (entry?.id !== id) return () => {};
-    const { currentTime, paused } = audio;
-    audio.removeAttribute('src');
-    audio.load();
     await new Promise((resolve) => { setTimeout(resolve, 200); });
     return () => {
         const item = findItem(id);
         if (!item || entry?.id !== id) return;
-        resumeAt = currentTime;
-        load(item, false);
-        if (!paused) audio.play().catch(() => {});
+        load(item, time);
+        if (!paused) sound.play();
     };
 }
 
 // The same for several files, of which one may be playing.
-export const releaseAny = async (ids) => (entry && ids.includes(entry.id) ? release(entry.id) : () => {});
+export async function releaseAny(ids) {
+    for (const id of ids) if (id !== entry?.id) sound.release(id);
+    return entry && ids.includes(entry.id) ? release(entry.id) : () => {};
+}
 
-audio.addEventListener('loadedmetadata', () => {
-    if (resumeAt) audio.currentTime = resumeAt;
-    resumeAt = 0;
-});
-audio.addEventListener('ended', () => {
-    if (repeat === 'one') audio.play().catch(() => {});
-    else next();
-});
-audio.addEventListener('error', () => {
-    if (!audio.hasAttribute('src')) return;
+onSound('error', () => {
     const item = entry;
     toast(`${item?.title ?? 'This song'} can't be played here`, 'Convert it', () => stageItems([item]));
 });
 setInterval(() => {
-    if (audio.paused) return;
+    if (sound.paused) return;
     save();
     savePosition();
 }, 5000);
-audio.addEventListener('pause', savePosition);
+onSound('change', () => {
+    if (sound.paused) savePosition();
+    tellApp();
+});
 
 const { mediaSession } = navigator;
 mediaSession.setActionHandler('play', toggle);
 mediaSession.setActionHandler('pause', toggle);
 mediaSession.setActionHandler('nexttrack', next);
 mediaSession.setActionHandler('previoustrack', previous);
+
+// --- Listening history, favorites and what other parts of the system show ---
+const ENOUGH = 30; // Seconds, or half of a short song
+let heard = 0;
+function countHeard(seconds) {
+    const enough = Math.min(ENOUGH, sound.duration / 2);
+    if (heard < enough && heard + seconds >= enough) call('listened', { id: entry.id }).catch(() => {});
+    heard += seconds;
+}
+
+function tellApp() {
+    const { id, title, artist, liked } = entry ?? {};
+    call('playing', { id, title, artist, liked: Boolean(liked), paused: sound.paused, at: sound.time }).catch(() => {});
+}
+
+export const like = (items, liked) => attempt('like', { ids: items.map((item) => item.id), liked });
+export const likeThis = () => entry && like([entry], !entry.liked);
+function renderLiked() {
+    for (const button of document.querySelectorAll('[data-like]')) {
+        setIcon(button, entry?.liked ? 'liked' : 'like', entry?.liked ? 'Remove from favorites' : 'Add to favorites');
+        button.setAttribute('aria-pressed', String(Boolean(entry?.liked)));
+    }
+}
+for (const button of document.querySelectorAll('[data-like]')) button.addEventListener('click', likeThis);
+
+// From the icon next to the clock, or the menu bar
+on('control', (name) => {
+    if (name === 'hidden') $('movie').pause();
+    else ({ toggle, next, previous, like: likeThis })[name]?.();
+});
 
 // --- Showing it ---
 const ACTIONS = { shuffle: toggleShuffle, previous, toggle, next, repeat: toggleRepeat };
@@ -225,7 +274,7 @@ each('previous', (button) => setIcon(button, 'previous', 'Previous'));
 each('next', (button) => setIcon(button, 'next', 'Next'));
 
 function render() {
-    each('toggle', (button) => setIcon(button, audio.paused ? 'play' : 'pause', audio.paused ? 'Play' : 'Pause'));
+    each('toggle', (button) => setIcon(button, sound.paused ? 'play' : 'pause', sound.paused ? 'Play' : 'Pause'));
     each('shuffle', (button) => {
         setIcon(button, 'shuffle', original ? 'Shuffle is on' : 'Shuffle');
         button.setAttribute('aria-pressed', String(original !== null));
@@ -237,12 +286,12 @@ function render() {
     renderQueue();
     emit('playing');
 }
-audio.addEventListener('play', render);
-audio.addEventListener('pause', render);
+onSound('change', render);
 
 function renderEntry() {
     $('player').hidden = !entry;
-    call('playing', { title: entry?.title }).catch(() => {});
+    tellApp();
+    renderLiked();
     if (entry) {
         for (const view of ['player', 'now']) {
             $(`${view}-title`).textContent = entry.title;
@@ -250,7 +299,7 @@ function renderEntry() {
             $(`${view}-art`).hidden = !entry.hasCover;
             if (entry.hasCover) $(`${view}-art`).src = artUrl(entry);
         }
-        if (!audio.duration) showTime(resumeAt, entry.duration ?? 0);
+        showTime(sound.time, sound.duration || (entry.duration ?? 0));
     }
     updateBackdrop();
     render();
@@ -275,11 +324,23 @@ function showTime(now, total) {
         node.style.setProperty('--at', `${at * 100}%`);
     }
 }
-audio.addEventListener('timeupdate', () => { if (audio.duration) showTime(audio.currentTime, audio.duration); });
+let before = 0;
+onSound('time', () => {
+    const now = sound.time;
+    if (sound.duration) showTime(now, sound.duration);
+    // Skipping around doesn't count as listening.
+    if (now > before && now - before < 2) countHeard(now - before);
+    before = now;
+});
 for (const node of document.querySelectorAll('[data-seek]')) {
-    node.addEventListener('input', () => { if (audio.duration) audio.currentTime = (node.value / 1000) * audio.duration; });
+    node.addEventListener('input', () => { if (sound.duration) seekTo((node.value / 1000) * sound.duration); });
 }
-export const seekBy = (seconds) => { if (audio.duration) audio.currentTime = Math.min(audio.duration - 0.1, Math.max(0, audio.currentTime + seconds)); };
+export const seekBy = (seconds) => { if (sound.duration) seekTo(Math.min(sound.duration - 0.1, Math.max(0, sound.time + seconds))); };
+function seekTo(time) {
+    sound.time = time;
+    showTime(time, sound.duration);
+    tellApp();
+}
 
 // --- Large view and queue ---
 export function showNow(open = $('now').hidden) {
@@ -346,7 +407,7 @@ on('library', () => {
     if (!restored) {
         restored = true;
         const item = findItem(queue[index]);
-        if (item && !item.missing) load(item, false);
+        if (item && !item.missing) load(item, saved.time ?? 0);
         else stop();
         return;
     }
@@ -365,30 +426,31 @@ on('library', () => {
 
 // --- Volume, shared with the videos and remembered for next time ---
 let muted = false;
+let volume = 1;
 
-export function setVolume(volume) {
-    for (const media of [audio, $('movie')]) {
-        media.volume = Math.min(1, Math.max(0, volume));
-        media.muted = muted;
-    }
-    const silent = muted || audio.volume === 0;
-    const shown = silent ? 0 : Math.round(audio.volume * 100);
+export function setVolume(next) {
+    volume = Math.min(1, Math.max(0, next));
+    $('movie').volume = volume;
+    $('movie').muted = muted;
+    const silent = muted || volume === 0;
+    setLoudness(silent ? 0 : volume);
+    const shown = silent ? 0 : Math.round(volume * 100);
     $('volume').value = shown;
     $('volume').style.setProperty('--at', `${shown}%`);
     setIcon($('volume-mute'), silent ? 'muted' : 'volume', silent ? 'Unmute' : 'Mute');
 }
-const saveVolume = () => attempt('settings', { volume: audio.volume });
+const saveVolume = () => attempt('settings', { volume });
 
 export function changeVolume(step) {
     muted = false;
-    setVolume(audio.volume + step);
+    setVolume(volume + step);
     saveVolume();
 }
 export function toggleMute() {
     // Unmuting at zero would do nothing, so that goes to half.
-    const wasZero = !muted && audio.volume === 0;
+    const wasZero = !muted && volume === 0;
     muted = !muted && !wasZero;
-    setVolume(wasZero ? 0.5 : audio.volume);
+    setVolume(wasZero ? 0.5 : volume);
     if (wasZero) saveVolume();
 }
 $('volume').addEventListener('input', () => {
@@ -398,16 +460,21 @@ $('volume').addEventListener('input', () => {
 $('volume').addEventListener('change', saveVolume);
 $('volume-mute').addEventListener('click', toggleMute);
 let volumeSet = false;
-on('settings', ({ volume }) => {
-    if (!volumeSet) setVolume(volume);
+let normalize = null;
+on('settings', (settings) => {
+    if (!volumeSet) setVolume(settings.volume);
     volumeSet = true;
+    if (settings.normalize !== normalize) applyLevels();
+    normalize = settings.normalize;
 });
 
 // --- Videos ---
 let movie = null;
+let watched = 0;
 function playVideo(item) {
     movie = item;
-    audio.pause();
+    watched = 0;
+    sound.pause();
     $('movie').hidden = false;
     $('movie-error').hidden = true;
     $('movie').src = `/media/${item.id}`;
@@ -422,6 +489,16 @@ $('movie').addEventListener('error', () => {
 $('movie-convert').addEventListener('click', () => {
     $('theater').close();
     stageItems([movie]);
+});
+let seenAt = 0;
+$('movie').addEventListener('timeupdate', () => {
+    const { currentTime: now, duration } = $('movie');
+    const step = now - seenAt;
+    seenAt = now;
+    if (!movie || step <= 0 || step > 2) return;
+    const enough = Math.min(ENOUGH, duration / 2);
+    if (watched < enough && watched + step >= enough) call('listened', { id: movie.id }).catch(() => {});
+    watched += step;
 });
 $('theater').addEventListener('close', () => {
     // Lets go of the file, so that it can be moved or deleted.

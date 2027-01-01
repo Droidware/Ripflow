@@ -9,6 +9,7 @@ export function el(tag, options = {}, ...children) {
     for (const [name, value] of Object.entries(options)) {
         if (value === undefined || value === null || value === false) continue;
         if (name === 'text') node.textContent = value;
+        else if (name === 'style') node.style.cssText = value; // The attribute isn't allowed here
         else if (name === 'data') Object.assign(node.dataset, value);
         else if (name.startsWith('on')) node.addEventListener(name.slice(2), value);
         else node.setAttribute(name, value === true ? '' : value);
