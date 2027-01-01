@@ -29,7 +29,6 @@ const DEFAULTS = {
     bands: null, // The custom one: how much louder each of them is, in dB
     history: true,
     discord: false,
-    discordId: '',
     autostart: false,
     speedLimit: 0, // In KB/s, for each download
     presets: [
@@ -113,11 +112,6 @@ class Settings {
         if (changes.equalizer !== undefined) {
             if (!/^[a-z]{1,20}$/.test(changes.equalizer)) throw new Error('Unknown equalizer');
             next.equalizer = changes.equalizer;
-        }
-        if (changes.discordId !== undefined) {
-            const id = String(changes.discordId).trim();
-            if (id && !/^\d{17,20}$/.test(id)) throw new Error('An application ID is a number with 17 to 20 digits');
-            next.discordId = id;
         }
         if (changes.audioFormat !== undefined) {
             if (!['mp3', 'm4a'].includes(changes.audioFormat)) throw new Error('Unknown audio format');

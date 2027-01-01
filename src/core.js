@@ -103,7 +103,7 @@ function createCore({ send, desktop }) {
         state: () => ({ version, setup, update, updates: updates.SUPPORTED, platform: process.platform, autostart: PACKAGED && process.platform === 'win32' }),
         settings: () => ({ ...settings.all, themes: settings.themes }),
         history: () => history.list(),
-        discord: () => ({ ...profile.status, needsId: !discord.APP_ID }),
+        discord: () => profile.status,
         library: () => library.list(),
         jobs: () => jobs.list(),
         progress: () => jobs.progress(),
@@ -149,7 +149,7 @@ function createCore({ send, desktop }) {
         broadcast('history');
     };
     profile.on('change', () => broadcast('discord'));
-    const useDiscord = () => profile.use(settings.all.discord ? settings.all.discordId || discord.APP_ID : null);
+    const useDiscord = () => profile.use(settings.all.discord ? discord.APP_ID : null);
 
     // A picture of something from YouTube that Discord can show too.
     function publicPicture({ videoId, url }) {

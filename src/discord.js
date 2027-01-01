@@ -4,17 +4,15 @@ const { EventEmitter } = require('node:events');
 const net = require('node:net');
 const path = require('node:path');
 
-// Discord shows the name and icon that belong to this ID. Without one, people can enter their own.
-// Make one at https://discord.com/developers/applications
-const APP_ID = '';
+// Discord shows the name and icon that belong to this ID. They can be changed at
+// https://discord.com/developers/applications
+const APP_ID = '1588407277268902000';
 
 const [HANDSHAKE, FRAME, CLOSE, PING, PONG] = [0, 1, 2, 3, 4];
 const LISTENING = 2;
 const WATCHING = 3;
 const RETRY = 20_000;
 const PAUSE = 4000; // Discord only takes a few changes at once
-
-const isAppId = (id) => /^\d{17,20}$/.test(id);
 
 function pipe(number) {
     if (process.env.RIPFLOW_DISCORD) return process.env.RIPFLOW_DISCORD;
@@ -55,14 +53,13 @@ class Discord extends EventEmitter {
     #timer = null;
     #sent = 0;
 
-    // Without an ID, it's turned off.
+    // null turns it off.
     use(id) {
-        const next = id && isAppId(id) ? id : null;
-        if (next === this.#id) return;
+        if (id === this.#id) return;
         this.#disconnect();
-        this.#id = next;
-        this.#set(next ? 'waiting' : 'off');
-        if (next) this.#connect(0);
+        this.#id = id;
+        this.#set(id ? 'waiting' : 'off');
+        if (id) this.#connect(0);
     }
 
     // null if nothing is playing.
@@ -143,7 +140,7 @@ class Discord extends EventEmitter {
                 return;
             }
             this.#disconnect();
-            this.#set('error', 'Discord does not know this application ID');
+            this.#set('error', 'Discord does not know Ripflow anymore');
         } else if (message.evt === 'READY') {
             this.#set('on');
             this.#send();
@@ -162,4 +159,4 @@ class Discord extends EventEmitter {
     }
 }
 
-module.exports = { APP_ID, Discord, describe, encode, isAppId };
+module.exports = { APP_ID, Discord, describe, encode };

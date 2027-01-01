@@ -4,7 +4,7 @@ import { $, attempt, el, formatSize, iconButton, toast } from './dom.js';
 import { describeFormat } from './presets.js';
 
 const form = $('settings').elements;
-const TEXTS = ['folder', 'audioName', 'videoName', 'discordId'];
+const TEXTS = ['folder', 'audioName', 'videoName'];
 const SWITCHES = ['lookup', 'clipboard', 'notify', 'tray', 'autostart', 'updates', 'dynamic', 'normalize', 'history', 'discord'];
 
 on('settings', (settings) => {
@@ -32,17 +32,15 @@ form.crossfade.addEventListener('change', () => attempt('settings', { crossfade:
 
 // --- Discord ---
 function renderDiscord() {
-    const { needsId, state: status, message } = state.discord;
-    const { discord, discordId } = state.settings;
-    $('discord-id').hidden = !discord || !needsId;
-    $('discord-state').textContent = !discord ? '' : {
-        on: 'Connected to Discord.', waiting: 'Waiting for Discord. Is the app open on this computer?', error: message, off: needsId && !discordId ? 'Enter an application ID to finish this.' : '',
+    const { state: status, message } = state.discord;
+    $('discord-state').textContent = !state.settings.discord ? '' : {
+        on: 'Connected to Discord.', waiting: 'Waiting for Discord. Is the app open on this computer?', error: message, off: '',
     }[status];
 }
 on('discord', () => { if (state.settings) renderDiscord(); });
 
 async function saveText(name) {
-    const error = $(name === 'discordId' ? 'discord-error' : 'settings-error');
+    const error = $('settings-error');
     error.textContent = '';
     if (form[name].value === state.settings[name]) return;
     try {

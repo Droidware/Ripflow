@@ -143,13 +143,7 @@ There is no need for a Spotify account. Private playlists don't work, and Spotif
 
 ### How do I show what I play on Discord?
 
-Discord shows a name and an icon next to the song, and wants everyone to register those themselves. It's free and takes a minute:
-
-1. Open [Discord's page for developers](https://discord.com/developers/applications) and choose **New Application**.
-2. Call it `Ripflow`. This is what your friends will see.
-3. Copy its **Application ID**, and paste it in the settings of Ripflow under **Discord**.
-
-Your profile then shows the title, artist and picture while a song plays. The Discord app has to be open on the same computer.
+Turn on **Show what you play** in the settings, under **Discord**. Your profile then shows the title, artist and picture while a song plays. The Discord app has to be open on the same computer.
 
 <details>
 <summary><strong>Where are my files?</strong></summary>

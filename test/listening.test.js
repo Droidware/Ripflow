@@ -60,7 +60,7 @@ test('sound settings have limits', () => {
     const settings = new Settings();
     settings.update({ crossfade: 5, equalizer: 'custom', bands: [1, 2, 3, 4, 5, -6, 7, 8, 9, 12] });
     assert.strictEqual(new Settings().all.bands[5], -6);
-    for (const wrong of [{ crossfade: 13 }, { bands: [1] }, { bands: Array(10).fill(13) }, { equalizer: '<b>' }, { discordId: 'me' }]) assert.throws(() => settings.update(wrong));
+    for (const wrong of [{ crossfade: 13 }, { bands: [1] }, { bands: Array(10).fill(13) }, { equalizer: '<b>' }]) assert.throws(() => settings.update(wrong));
 });
 
 test('Discord gets what is playing once it is open', async () => {
