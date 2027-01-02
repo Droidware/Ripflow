@@ -19,13 +19,13 @@ const MAC = process.platform === 'darwin';
 // The .exe unpacks the app and starts it, and says where it is itself.
 const EXE = MAC ? process.execPath : process.env.RIPFLOW_EXE ?? path.join(BASE, 'Ripflow.exe');
 const APP = MAC ? path.resolve(EXE, '../../..') : EXE;
-const ASSET = MAC ? 'Ripflow-mac.zip' : 'Ripflow.exe';
+const ASSET = MAC ? `Ripflow-mac${process.arch === 'x64' ? '-intel' : ''}.zip` : 'Ripflow.exe';
 const OLD = MAC ? path.join(path.dirname(APP), '.Ripflow.old.app') : `${EXE}.old`;
 const NEW = path.join(path.dirname(APP), MAC ? '.Ripflow.update' : 'Ripflow.update.exe');
 
 // macOS runs a new app from a hidden, read-only place until it's moved to another folder.
 const SUPPORTED = PACKAGED && (MAC
-    ? process.arch === 'arm64' && APP.endsWith('.app') && !APP.includes('/AppTranslocation/')
+    ? APP.endsWith('.app') && !APP.includes('/AppTranslocation/')
     : process.platform === 'win32' && process.arch === 'x64');
 
 const remove = (target) => fs.rmSync(target, { recursive: true, force: true });

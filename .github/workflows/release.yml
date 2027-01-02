@@ -20,6 +20,8 @@ jobs:
             file: Ripflow.exe
           - os: macos-latest
             file: Ripflow-mac.zip
+          - os: macos-26-intel
+            file: Ripflow-mac-intel.zip
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -73,7 +75,7 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           cd release
-          for file in Ripflow.exe Ripflow-mac.zip; do sha256sum "$file" > "$file.sha256"; done
+          for file in Ripflow.exe Ripflow-mac.zip Ripflow-mac-intel.zip; do sha256sum "$file" > "$file.sha256"; done
           gh release create "$TAG" Ripflow* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Ripflow ${TAG#v}" --generate-notes

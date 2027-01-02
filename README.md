@@ -101,7 +101,7 @@ Paste or drop a link anywhere in the window to start. Ripflow can also notice li
 
 **On Windows**, download `Ripflow.exe` from the [latest release](https://github.com/Droidware/Ripflow/releases/latest), put it in a folder of its own and open it. There is nothing else to install. Windows may warn you about an unknown publisher, because the file isn't signed. Choose **More info**, then **Run anyway**.
 
-**On a Mac** with an Apple chip and macOS 13.5 or newer, download `Ripflow-mac.zip` from the [latest release](https://github.com/Droidware/Ripflow/releases/latest), open it and move Ripflow to your Applications folder. Please [report](https://github.com/Droidware/Ripflow/issues) anything that doesn't work. macOS blocks it the first time, because it isn't signed by a registered developer:
+**On a Mac** with macOS 13.5 or newer, download `Ripflow-mac.zip` for an Apple chip or `Ripflow-mac-intel.zip` for an Intel chip from the [latest release](https://github.com/Droidware/Ripflow/releases/latest), open it and move Ripflow to your Applications folder. Please [report](https://github.com/Droidware/Ripflow/issues) anything that doesn't work. macOS blocks it the first time, because it isn't signed by a registered developer:
 
 1. Open Ripflow, and close the warning.
 2. Go to **System Settings**, then **Privacy & Security**, and scroll down.
@@ -124,7 +124,7 @@ npm start
 npm run build
 ```
 
-This creates `build/Ripflow.exe` on Windows, and `build/Ripflow.app` on a Mac.
+This creates `build/Ripflow.exe` on Windows, and `build/Ripflow.app` on a Mac, for the kind of chip that Mac has.
 
 ### Use it in the terminal
 
@@ -211,7 +211,7 @@ The app is plain JavaScript in [Electron](https://www.electronjs.org), without a
 
 ### Publishing a release
 
-Change the version with `npm version minor --no-git-tag-version` (or `major`, or `patch`), commit it and push to `main`. GitHub Actions tests it, builds it for Windows and Mac and publishes the release. Pushes that don't change the version are only tested and built.
+Change the version with `npm version minor --no-git-tag-version` (or `major`, or `patch`), commit it and push to `main`. GitHub Actions tests it, builds it for Windows and both kinds of Mac and publishes the release. Pushes that don't change the version are only tested and built.
 
 ## License
 

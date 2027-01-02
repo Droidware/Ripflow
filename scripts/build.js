@@ -1,4 +1,4 @@
-// Builds build/Ripflow.exe, or build/Ripflow.app and a .zip of it on a Mac.
+// Builds build/Ripflow.exe, or build/Ripflow.app and a .zip of it on a Mac, for the chip of that Mac.
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,7 +10,7 @@ const BUILD = path.join(ROOT, 'build');
 const TEMP = path.join(BUILD, '.temp');
 const temp = (name) => path.join(TEMP, name);
 const MAC = process.platform === 'darwin';
-const OUT = path.join(BUILD, MAC ? 'Ripflow-mac.zip' : 'Ripflow.exe');
+const OUT = path.join(BUILD, MAC ? `Ripflow-mac${process.arch === 'x64' ? '-intel' : ''}.zip` : 'Ripflow.exe');
 const run = (command, ...args) => execFileSync(command, args, { stdio: 'pipe' });
 
 let packed; // The folder with the app
@@ -29,7 +29,7 @@ const packStep = ['Pack the app', async () => {
         out: TEMP,
         name: 'Ripflow',
         platform: process.platform,
-        arch: MAC ? 'arm64' : 'x64',
+        arch: MAC ? process.arch : 'x64',
         asar: true,
         quiet: true,
         prune: false,
